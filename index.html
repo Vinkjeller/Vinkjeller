@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.11.25c</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.04a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -115,10 +115,10 @@ var db={wines:[],log:[]}, ui={tab:'kjeller',q:'',country:'',status:'',sort:'navn
 
 /* ---------- lagring ---------- */
 function load(){
-  try{var s=localStorage.getItem(KEY); if(s){var d=JSON.parse(s); if(d&&d.wines){db=d; if(!db.log)db.log=[]; if(!db.dinners)db.dinners=[]; db.wines.forEach(fixVmp); return;}}}catch(e){ui.storageOk=false}
+  try{var s=localStorage.getItem(KEY); if(s){var d=JSON.parse(s); if(d&&d.wines){db=d; if(!db.log)db.log=[]; if(!db.dinners)db.dinners=[]; db.wines.forEach(fixFood); db.wines.forEach(fixVmp); return;}}}catch(e){ui.storageOk=false}
   seed();
 }
-function save(){ db.wines.forEach(fixSpots); persistLocal(); syncDiff(); }
+function save(){ db.wines.forEach(fixSpots); db.wines.forEach(fixFood); persistLocal(); syncDiff(); }
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function seed(){
   var ex=[
@@ -254,10 +254,25 @@ function vKjeller(){
 }
 function vDrikk(){
   var byTo=function(a,b){return (num(a.to)||9999)-(num(b.to)||9999)||String(a.name).localeCompare(String(b.name),'nb')};
-  var over=db.wines.filter(function(w){return w.qty>0&&status(w).k==='over'}).sort(function(a,b){return (num(a.to)||0)-(num(b.to)||0)});
-  var now=db.wines.filter(function(w){return w.qty>0&&status(w).k==='now'}).sort(byTo);
+  var sites={};db.wines.forEach(function(w){if(w.qty>0)sitesOf(w).forEach(function(k){sites[k]=1})});
+  var siteKeys=Object.keys(sites).sort(locCmp),dsite=ui.dsite&&sites[ui.dsite]?ui.dsite:'',dsort=ui.dsort==='sted'?'sted':'vindu';
+  var inSite=function(w){return !dsite||sitesOf(w).indexOf(dsite)>=0};
+  var ctl='<div class="tools"><div><label for="ds_site">Lagringssted</label><select id="ds_site"><option value="">Alle</option>'+siteKeys.map(function(k){return '<option'+(dsite===k?' selected':'')+'>'+esc(k)+'</option>'}).join('')+'</select></div><div><label for="ds_sort">Sorter etter</label><select id="ds_sort"><option value="vindu"'+(dsort==='vindu'?' selected':'')+'>Drikkevindu</option><option value="sted"'+(dsort==='sted'?' selected':'')+'>Lagringssted</option></select></div></div>';
+  var over=db.wines.filter(function(w){return w.qty>0&&status(w).k==='over'&&inSite(w)}).sort(function(a,b){return (num(a.to)||0)-(num(b.to)||0)});
+  var now=db.wines.filter(function(w){return w.qty>0&&status(w).k==='now'&&inSite(w)}).sort(byTo);
+  if(dsort==='sted'){
+    var all=over.concat(now),h2=ctl;
+    if(!all.length)return h2+'<div class="empty">Ingen viner å drikke nå'+(dsite?' på '+esc(dsite):'')+'.</div>';
+    var keys=(dsite?[dsite]:siteKeys).filter(function(k){return all.some(function(w){return sitesOf(w).indexOf(k)>=0})});
+    keys.forEach(function(k){
+      var rows=all.filter(function(w){return sitesOf(w).indexOf(k)>=0}).sort(function(a,b){return locCmp(plassering(a),plassering(b))||byTo(a,b)});
+      var nb=rows.reduce(function(a,w){return a+spotQty(w,k)},0);
+      h2+='<h2 style="margin-top:22px">'+esc(k===NOSITE?'Uten lagringssted':k)+' <span class="meta" style="font-weight:400">'+rows.length+(rows.length===1?' vin':' viner')+' · '+nb+' fl.</span></h2><div class="list">'+rows.map(function(w){return wineRow(w)}).join('')+'</div>';
+    });
+    return h2;
+  }
   var G=[['end','Slutten av vinduet','2 år eller mindre igjen. Drikk disse først.'],['mid','Midt i vinduet','På vei mot toppen, ingen hast.'],['early','Tidlig i vinduet','Klare, men kan gjerne ligge lenger.'],['open','Uten sluttår','Drikkevinduet har ingen slutt oppgitt.']];
-  var h='<h2>Bør drikkes straks</h2>'+(over.length?'<div class="list">'+over.map(function(w){return wineRow(w)}).join('')+'</div>':'<div class="empty">Ingen flasker er over toppen.</div>');
+  var h=ctl+'<h2>Bør drikkes straks</h2>'+(over.length?'<div class="list">'+over.map(function(w){return wineRow(w)}).join('')+'</div>':'<div class="empty">Ingen flasker er over toppen.</div>');
   if(!now.length)return h+'<h2 style="margin-top:22px">Klare nå</h2><div class="empty">Ingen viner har et drikkevindu som omfatter '+YEAR+'. Fyll inn «Drikk fra» og «Drikk til» på vinene.</div>';
   G.forEach(function(g){
     var rows=now.filter(function(w){return phaseOf(w)===g[0]});if(!rows.length)return;
@@ -648,6 +663,7 @@ document.addEventListener('change',function(e){
   if(id==='pr_det'){ui.pr.details=e.target.checked;render();window.scrollTo(0,sy);return}
   if(id==='fl'){ui.site=e.target.value;render()} else if(id==='fc'){ui.country=e.target.value;render()} else if(id==='fs'){ui.status=e.target.value;render()}
   else if(id==='fcf'){ui.conf=e.target.value;render()}
+  else if(id==='ds_site'){ui.dsite=e.target.value;render()} else if(id==='ds_sort'){ui.dsort=e.target.value;render()}
   else if(id==='ft'){ui.type=e.target.value;render()} else if(id==='fv'){ui.vol=e.target.value;render()}
   else if(id==='fo'){ui.sort=e.target.value;render()} else if(id==='fe'){ui.empty=e.target.checked;render()}
   else if(id==='rcpt'&&e.target.files.length){readReceipts(Array.prototype.slice.call(e.target.files))}
@@ -685,7 +701,7 @@ document.addEventListener('submit',function(e){
   var sps=readSpots();if(!sps.length)sps=[{site:'',location:'',qty:0}];
   var nz=sps.filter(function(x){return x.qty>0});if(nz.length&&nz.length<sps.length)sps=nz;
   w.qty=sps.reduce(function(a,x){return a+x.qty},0);w.spots=sps.length>=2?sps:undefined;if(!w.spots)delete w.spots;w.site=sps[0].site;w.location=sps[0].location;w.price=val('f_price');w.nowPrice=val('f_nowPrice');
-  w.from=val('f_from');w.to=val('f_to');w.score=val('f_score');w.vmp=val('f_vmp');w.ean=val('f_ean');w.type=val('f_type');w.food=val('f_food')?val('f_food').split(/\s*,\s*/).filter(Boolean):[];w.notes=val('f_notes');var lk=val('f_link');if(lk&&!/^https?:\/\//i.test(lk))lk='https://'+lk;w.link=lk; delete w.example;
+  w.from=val('f_from');w.to=val('f_to');w.score=val('f_score');w.vmp=val('f_vmp');w.ean=val('f_ean');w.type=val('f_type');w.food=normFood(val('f_food')?val('f_food').split(/\s*,\s*/).filter(Boolean):[]);w.notes=val('f_notes');var lk=val('f_link');if(lk&&!/^https?:\/\//i.test(lk))lk='https://'+lk;w.link=lk; delete w.example;
   var f=document.getElementById('f_photo').files[0], id=w.id;
   save(); ui.sheet=null; render(); toast(isNew?'Vin lagt til':'Endringer lagret');
   if(f) resize(f).then(function(u){pushPhoto(id,u);return putPhoto(id,u)}).then(function(){toast('Bilde lagret')},function(){toast('Kunne ikke lese bildet')});
@@ -1409,11 +1425,25 @@ function buildProps(text,defMax){
   }
   return out;
 }
+var FOODMAP={'lammekjøtt':'lam','kalvekjøtt':'kalv','storfekjøtt':'storfe','viltkjøtt':'vilt','fiskeretter':'fisk','fiskerett':'fisk','oster':'ost','aperitif':'aperitiff','skalldyrretter':'skalldyr','grønnsak':'grønnsaker'};
+function normFood(arr){
+  var seen={},out=[];
+  (arr||[]).forEach(function(x){
+    String(x||'').split(/\s*(?:,|;|\/|&|\bog\b|\beller\b)\s*/i).forEach(function(p){
+      p=p.replace(/[.\s]+$/,'').replace(/^[\s*\-\u2022]+/,'').trim();if(!p)return;
+      p=p.toLowerCase();if(FOODMAP[p])p=FOODMAP[p];
+      p=p.charAt(0).toUpperCase()+p.slice(1);
+      var k=normS(p);if(!k||seen[k])return;seen[k]=1;out.push(p);
+    });
+  });
+  return out;
+}
+function fixFood(w){if(!w||!w.food||!w.food.length)return false;var n=normFood(w.food);if(JSON.stringify(n)!==JSON.stringify(w.food)){w.food=n;w.updated=Date.now();return true}return false}
 function mergeFood(cur,add,addFirst){
   var seen={},out=[],push=function(x){var k=normS(x);if(!k||seen[k])return;seen[k]=1;out.push(String(x).trim())};
   var a=(cur||[]),b=(add||[]);
   (addFirst?b.concat(a):a.concat(b)).forEach(push);
-  return out;
+  return normFood(out);
 }
 function grapeParts(t){
   return String(t||'').split(/\s*(?:,|;|\/|&|\bog\b|\band\b)\s*/i).map(function(x){return x.trim()}).filter(Boolean);
@@ -1855,7 +1885,7 @@ function uniqVals(f){var m={};db.wines.forEach(function(w){var v=typeof f==='fun
 function dl(id,arr){return '<datalist id="'+id+'">'+arr.map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>'}
 function dlAll(){var vols=uniqVals(function(w){return normVol(w.volume)});VOLS.forEach(function(v){if(vols.indexOf(v)<0)vols.push(v)});vols.sort(function(a,b){return parseFloat(a)-parseFloat(b)});
   return dl('dl_name',uniqVals('name'))+dl('dl_producer',uniqVals('producer'))+dl('dl_country',uniqVals('country'))+dl('dl_region',uniqVals('region'))+dl('dl_grape',uniqVals('grape'))+dl('dl_volume',vols)}
-function allFoods(){var m={};db.wines.forEach(function(w){(w.food||[]).forEach(function(f){m[f]=1})});return Object.keys(m).sort(function(a,b){return a.localeCompare(b,'nb')})}
+function allFoods(){var m={};db.wines.forEach(function(w){normFood(w.food||[]).forEach(function(f){m[f]=1})});return Object.keys(m).sort(function(a,b){return a.localeCompare(b,'nb')})}
 var SPARK=['brut','champagne','cremant','cava','prosecco','spumante','sekt','franciacorta','blanc de blancs','blanc de noirs','methode traditionnelle','pet nat'];
 var REDW=['cabernet','merlot','syrah','shiraz','nebbiolo','sangiovese','tempranillo','pinot noir','grenache','garnacha','malbec','zinfandel','primitivo','nero d avola','barbera','dolcetto','mourvedre','carmenere','pinotage','barolo','barbaresco','chianti','brunello','amarone','rioja','ribera','chateauneuf','valpolicella','montepulciano'];
 var WHITEW=['chardonnay','riesling','sauvignon blanc','chenin','pinot gris','pinot grigio','gewurztraminer','albarino','viognier','gruner','semillon','muscadet','verdejo','vermentino','chablis','sancerre','pouilly','soave','gavi','marsanne','roussanne','godello','furmint'];
@@ -1965,7 +1995,7 @@ function rankList(){
 function uniq(a){var s={};a.forEach(function(x){if(x)s[x]=1});return Object.keys(s).sort(function(x,y){return x.localeCompare(y,'nb')})}
 function opts(list,cur,all){return '<option value="">'+all+'</option>'+list.map(function(x){return '<option'+(cur===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')}
 function vRang(){
-  var r=ui.rk,types=uniq(db.wines.map(function(w){return w.type})),regions=uniq(db.wines.map(regionKey)),foods=uniq([].concat.apply([],db.wines.map(function(w){return w.food||[]})));
+  var r=ui.rk,types=uniq(db.wines.map(function(w){return w.type})),regions=uniq(db.wines.map(regionKey)),foods=uniq([].concat.apply([],db.wines.map(function(w){return normFood(w.food||[])})));
   var res=rankList(),untyped=db.wines.filter(function(w){return !w.type&&!w.example}).length;
   var SORTS=[['samlet','Samlet (poeng, drikkevindu og mat)'],['poeng','Poeng (høyest først)'],['vindu','Drikkevindu (haster mest først)'],['region','Region'],['type','Type'],['mat','Matpassing'],['sted','Lagringssted']];
   var locMap={};db.wines.forEach(function(w){if(w.example||(r.stock&&!(w.qty>0)))return;spotsOf(w).forEach(function(x){var k=String(x.site||'').trim()||NOSITE;locMap[k]=(locMap[k]||0)+(+x.qty||0)})});
