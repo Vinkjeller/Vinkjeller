@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.04a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.05a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -1277,17 +1277,35 @@ function dbxSyncNow(){
   return p.then(function(){return dbxPull()}).then(function(){if(sync.state!=='busy'){sync.state='ok';DBX.err=''}showSync();if(sync.ready)dbxPhotosUp()}).catch(dbxFail);
 }
 function dbxDisconnect(){DBX.access='';DBX.refresh='';DBX.exp=0;DBX.photosDone=false;dbxSave();location.reload()}
+function dbxGuide(open){
+  var li=function(t){return '<li style="margin:6px 0">'+t+'</li>'};
+  return '<details'+(open?' open':'')+' style="margin:14px 0"><summary style="cursor:pointer;font-weight:600">Slik setter du opp Dropbox-synk (gjøres én gang)</summary>'+
+   '<p class="meta" style="margin-top:8px">Du lager din egen lille «app» hos Dropbox. Det er gratis og fungerer også med Dropbox Basic. Appen får bare tilgang til én egen mappe i kontoen din, ikke til resten av filene dine.</p>'+
+   '<ol style="padding-left:20px;margin:8px 0">'+
+   li('Gå til <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">dropbox.com/developers/apps</a> og logg inn med din Dropbox-konto.')+
+   li('Trykk <b>Create app</b>.')+
+   li('Velg <b>Scoped access</b>, deretter <b>App folder</b>, og gi appen et navn, for eksempel «Vinkjeller». Navnet må være unikt hos Dropbox, så legg gjerne til initialene dine. Trykk <b>Create app</b>.')+
+   li('Åpne fanen <b>Permissions</b>. Kryss av for <b>files.content.write</b> og <b>files.content.read</b>, og trykk <b>Submit</b>. Gjør dette før du kobler til, ellers får appen ikke lov til å lese og skrive.')+
+   li('Åpne fanen <b>Settings</b>. Under <b>Redirect URIs</b> legger du inn adressen som vises under «Adressen som må legges inn …» i denne boksen (kopier den nøyaktig, uten ekstra mellomrom), og trykker <b>Add</b>.')+
+   li('Kopier <b>App key</b> øverst i Settings og lim den inn i feltet «App-nøkkel» her i appen.')+
+   li('Trykk <b>Koble til Dropbox</b>, logg inn og trykk <b>Allow</b>. Du kommer tilbake hit, og statusen viser at du er koblet til.')+
+   '</ol>'+
+   '<p class="meta"><b>På neste enhet</b> (iPad, mobil, ny PC): åpne appen, lim inn samme App key, og trykk «Koble til Dropbox». Du trenger ikke lage en ny Dropbox-app. Husk at Redirect URI må stemme med adressen appen åpnes fra. Åpner du den fra en annen adresse, må den også legges til i Dropbox.</p>'+
+   '<p class="meta"><b>Hvor ligger dataene?</b> I mappen <i>Apper</i> i Dropbox, under navnet du ga appen. Det er bare din egen Dropbox som brukes, ingen data ligger hos andre.</p>'+
+   '<p class="meta"><b>Feilsøking:</b> «redirect_uri»-feil betyr at adressen mangler eller er skrevet litt annerledes i Settings. «Permission»-feil betyr at du må krysse av for files.content.read/write under Permissions, trykke Submit og koble til på nytt.</p>'+
+   '</details>';
+}
 function vDbx(){
   var on=dbxOn(),h='<h2>Synk med Dropbox</h2>';
   if(on){
     h+='<p class="meta">Koblet til Dropbox. Dataene ligger i mappen «Apper» i Dropbox-kontoen din, og appen synkroniserer automatisk når du endrer noe og når du åpner den på nytt.</p>'+
      '<div class="meta" style="margin:6px 0">Status: '+esc(SYNCTXT[sync.state]||'')+(DBX.err?' ('+esc(DBX.err)+')':'')+'</div>'+
-     '<div class="actions" style="margin-top:0"><button class="btn" data-act="dbxNow">Synk nå</button><button class="btn ghost" data-act="dbxOff">Koble fra</button></div>';
+     '<div class="actions" style="margin-top:0"><button class="btn" data-act="dbxNow">Synk nå</button><button class="btn ghost" data-act="dbxOff">Koble fra</button></div>'+dbxGuide(false);
   }else{
     h+='<p class="meta">Med Dropbox deler PC, iPad og mobil de samme vinene. Du trenger en gratis app-nøkkel fra Dropbox (en gang). Dataene dine lagres bare i din egen Dropbox.</p>'+
      '<label for="dbx_key">App-nøkkel (App key)</label><input id="dbx_key" value="'+esc(DBX.key)+'" autocomplete="off" autocapitalize="off" spellcheck="false">'+
      '<p class="meta" style="margin-top:8px">Adressen som må legges inn som «Redirect URI» i Dropbox-appen:</p><div class="mono" style="overflow-wrap:anywhere;margin:4px 0">'+esc(redirectUri())+'</div>'+
-     '<div class="actions"><button class="btn" data-act="dbxOn">Koble til Dropbox</button></div>';
+     '<div class="actions"><button class="btn" data-act="dbxOn">Koble til Dropbox</button></div>'+dbxGuide(true);
   }
   return h+'<hr style="border:0;border-top:1px solid var(--line);margin:24px 0">';
 }
