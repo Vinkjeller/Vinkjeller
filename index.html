@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.05d</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.05e</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -482,7 +482,7 @@ function renderSheet(){
      vinfoHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
      ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
-     movePanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
+     movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
      (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
@@ -516,6 +516,7 @@ document.addEventListener('click',function(e){
   var a=t.dataset.act, w=ui.sheet&&ui.sheet.id?byId(ui.sheet.id):null;
   if(a==='add'){ui.sheet={mode:'edit',id:null};renderSheet()}
   else if(a==='edit'&&w){ui.sheet={mode:'edit',id:w.id};renderSheet()}
+  else if(a==='chVint'&&w){var tg=changeVintage(w);if(tg){save();ui.sheet={mode:'view',id:tg.id};render();toast('Flasker flyttet til '+(tg.vintage||'NV'))}}
   else if(a==='moveBtl'&&w){if(moveBottles(w)){save();renderSheet();render();toast('Flaskene er flyttet')}}
   else if(a==='cntOk'){var kk=t.dataset.k,rr=cntRows(ui.cnt.site).filter(function(r){return r.k===kk})[0];if(rr){ui.cnt.c[kk]=rr.x.qty;var yy=window.scrollY;render();window.scrollTo(0,yy)}}
   else if(a==='cntReset'){ui.cnt={site:ui.cnt?ui.cnt.site:'',c:{}};render();window.scrollTo(0,0)}
@@ -1946,6 +1947,33 @@ function movePanel(w){
   if(!(+w.qty>0))return '';
   var sp=spotsOf(w),o=sp.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('');
   return '<div class="panel"><h2 style="font-size:15px">Flytt flasker</h2><div class="grid2"><div class="full"><label for="mv_from">Fra</label><select id="mv_from">'+o+'</select></div><div><label for="mv_n">Antall</label><input id="mv_n" type="number" min="1" value="1" inputmode="numeric"></div><div><label for="mv_site">Til lagringssted</label><input id="mv_site" list="sitelist" autocomplete="off" placeholder="uendret"></div><div class="full"><label for="mv_loc">Til plassering (valgfri)</label><input id="mv_loc"></div></div><div class="actions"><button class="btn" data-act="moveBtl">Flytt</button></div></div>'+siteDl();
+}
+function vintPanel(w){
+  if(!(+w.qty>0))return '';
+  var sp=spotsOf(w),o=sp.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('');
+  return '<div class="panel"><h2 style="font-size:15px">Bytt årgang på flasker</h2><p class="meta" style="margin:0 0 8px">Flytter flasker over til en annen årgang av samme vin, for eksempel hvis du har registrert feil årgang. Finnes årgangen fra før, legges flaskene til den. Ellers lages den.</p><div class="grid2">'+(sp.length>=2?'<div class="full"><label for="vc_from">Fra</label><select id="vc_from">'+o+'</select></div>':'')+'<div><label for="vc_n">Antall flasker</label><input id="vc_n" type="number" min="1" max="'+(+w.qty)+'" value="1" inputmode="numeric"></div><div><label for="vc_v">Til årgang</label><input id="vc_v" inputmode="numeric" placeholder="f.eks. 2019 eller NV" autocomplete="off"></div></div><div class="actions"><button class="btn" data-act="chVint">Bytt årgang</button></div></div>';
+}
+function changeVintage(w){
+  var n=parseInt(val('vc_n'),10)||0,raw=String(val('vc_v')||'').trim(),nv=/^nv$/i.test(raw)?'':raw;
+  if(n<1||n>(+w.qty||0)){toast('Antallet må være mellom 1 og '+(+w.qty||0));return null}
+  if(nv&&!/^(1[5-9]|20)\d\d$/.test(nv)){toast('Skriv en årgang som 2019, eller NV');return null}
+  if(String(nv)===String(w.vintage||'')){toast('Det er allerede denne årgangen');return null}
+  var sp=spotsOf(w).map(function(x){return {site:x.site,location:x.location,qty:+x.qty||0}}),fi=document.getElementById('vc_from'),i=fi?parseInt(fi.value,10):0;
+  if(!sp[i]||sp[i].qty<n){toast('Det ligger ikke så mange flasker der');return null}
+  var src=sp[i],nname=normS(w.name),np=normS(w.producer||'');
+  var tg=db.wines.filter(function(x){return !x.example&&x.id!==w.id&&normS(x.name)===nname&&normS(x.producer||'')===np&&String(x.vintage||'')===nv})[0];
+  if(!tg){
+    tg={id:uid(),name:w.name,producer:w.producer||'',vintage:nv,country:w.country||'',region:w.region||'',grape:w.grape||'',qty:0,price:w.price,nowPrice:'',location:src.location,site:src.site,from:'',to:'',score:'',notes:'',vmp:'',ean:'',type:w.type||'',ratings:[],added:Date.now()};
+    if(w.volume)tg.volume=w.volume;if(w.food&&w.food.length)tg.food=w.food.slice();if(w.abv)tg.abv=w.abv;if(w.importer)tg.importer=w.importer;if(!nv)tg.noVintage=true;
+    db.wines.push(tg);
+  }
+  var tsp=(+tg.qty>0)?spotsOf(tg).map(function(x){return {site:x.site,location:x.location,qty:+x.qty||0}}):[],hit=tsp.filter(function(x){return String(x.site||'')===String(src.site||'')&&String(x.location||'')===String(src.location||'')})[0];
+  if(hit)hit.qty+=n;else tsp.push({site:src.site,location:src.location,qty:n});
+  tg.qty=(+tg.qty||0)+n;tg.spots=tsp.filter(function(x){return x.qty>0});
+  src.qty-=n;w.spots=sp.filter(function(x){return x.qty>0});w.qty=(+w.qty||0)-n;
+  if(w.qty<=0&&!db.log.some(function(l){return l.wineId===w.id})){db.wines=db.wines.filter(function(x){return x.id!==w.id});delPhoto(w.id)}
+  touchAdded(tg);w.updated=Date.now();tg.updated=Date.now();
+  return tg;
 }
 function moveBottles(w){
   var sp=spotsOf(w).map(function(x){return {site:x.site,location:x.location,qty:x.qty}}),i=parseInt(val('mv_from'),10),n=parseInt(val('mv_n'),10)||0,ts=val('mv_site'),tl=val('mv_loc');
