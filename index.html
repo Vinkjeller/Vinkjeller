@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.06a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.08a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -677,7 +677,8 @@ document.addEventListener('change',function(e){
   if(id==='cnt_site'){ui.cnt={site:e.target.value,c:{}};render();window.scrollTo(0,0);return}
   if(ds.cnt!==undefined){var cv=e.target.value.trim();if(cv==='')delete ui.cnt.c[ds.cnt];else ui.cnt.c[ds.cnt]=Math.max(0,parseInt(cv,10)||0);render();window.scrollTo(0,sy);return}
   if(id==='st_scope'){ui.statScope=e.target.value;render();window.scrollTo(0,sy);return}
-  if(id==='lg_y'){ui.lg.y=e.target.value;render();window.scrollTo(0,sy);return}
+  var LGM={lg_y:'y',lg_c:'country',lg_r:'reg',lg_t:'type',lg_g:'grape',lg_f:'food',lg_sw:'sweet',lg_o:'sort'};
+  if(LGM[id]){ui.lg[LGM[id]]=e.target.value;render();window.scrollTo(0,sy);return}
   if(id==='pr_max'){ui.pr.max=+e.target.value;return}
   if(id==='pr_det'){ui.pr.details=e.target.checked;render();window.scrollTo(0,sy);return}
   if(id==='fl'){ui.site=e.target.value;render()} else if(id==='fc'){ui.country=e.target.value;render()} else if(id==='fs'){ui.status=e.target.value;render()}
@@ -2192,25 +2193,65 @@ function vmpParse(text){
 }
 
 /* ---------- drukket: logg over viner du har drukket ---------- */
+function logEnt(e){
+  var w=byId(e.wineId),i=logInfo(e),f=Object.assign({},w||{},{name:e.name,vintage:i.vintage,country:i.country,region:i.region,grape:i.grape,type:i.type,producer:i.producer,price:i.price});
+  return {e:e,w:w,i:i,f:f,pts:(e.score!==''&&e.score!=null&&!isNaN(parseFloat(e.score)))?parseFloat(e.score):(w&&ptsVal(w)!=null?+ptsVal(w):null),own:(e.score!==''&&e.score!=null)};
+}
 function vLogg(){
-  var q=normS(ui.lg.q),yr=ui.lg.y,all=db.log.slice();
-  var years=uniq(all.map(function(e){return String(e.date||'').slice(0,4)})).reverse();
-  var rows=all.filter(function(e){
-    if(yr&&String(e.date||'').slice(0,4)!==yr)return false;
-    if(q&&normS([e.name,e.vintage,e.producer,e.place,e.note].join(' ')).indexOf(q)<0)return false;
+  var L=ui.lg,q=normS(L.q||''),all=db.log.map(logEnt);
+  var years=uniq(all.map(function(x){return String(x.e.date||'').slice(0,4)})).reverse();
+  var rows=all.filter(function(x){
+    var e=x.e,f=x.f;
+    if(L.y&&String(e.date||'').slice(0,4)!==L.y)return false;
+    if(L.country&&f.country!==L.country)return false;
+    if(L.reg&&regTop(f)!==L.reg)return false;
+    if(L.type&&f.type!==L.type)return false;
+    if(L.grape&&grapesOf(f).indexOf(L.grape)<0)return false;
+    if(L.food&&normFood(f.food||[]).indexOf(L.food)<0)return false;
+    if(L.sweet&&sweetCat(f)!==L.sweet)return false;
+    if(L.vol&&normVol(f.volume)!==L.vol)return false;
+    if(q&&normS([e.name,e.vintage,e.producer,e.place,e.note,f.region,f.country,f.grape].join(' ')).indexOf(q)<0)return false;
     return true;
-  }).sort(function(a,b){return (String(b.date)+b.id).localeCompare(String(a.date)+a.id)});
-  var thisYear=all.filter(function(e){return String(e.date||'').slice(0,4)===String(YEAR)}).length;
+  });
+  var nm=function(a,b){return String(a.e.name).localeCompare(String(b.e.name),'nb')},dt=function(a,b){return (String(b.e.date)+b.e.id).localeCompare(String(a.e.date)+a.e.id)};
+  var cmp={
+    dato:dt,
+    eldst:function(a,b){return -dt(a,b)},
+    navn:function(a,b){return nm(a,b)||dt(a,b)},
+    poeng:function(a,b){return (b.pts==null?-1:b.pts)-(a.pts==null?-1:a.pts)||dt(a,b)},
+    poenglav:function(a,b){return (a.pts==null?1e9:a.pts)-(b.pts==null?1e9:b.pts)||dt(a,b)},
+    aargang:function(a,b){return (+b.i.vintage||0)-(+a.i.vintage||0)||nm(a,b)},
+    pris:function(a,b){return (+num(b.i.price)||0)-(+num(a.i.price)||0)||nm(a,b)},
+    region:function(a,b){return String(a.f.country||'~').localeCompare(String(b.f.country||'~'),'nb')||String(regTop(a.f)||'~').localeCompare(String(regTop(b.f)||'~'),'nb')||nm(a,b)},
+    type:function(a,b){return TYPES.indexOf(a.f.type||'~')-TYPES.indexOf(b.f.type||'~')||nm(a,b)},
+    druer:function(a,b){return String(grapesOf(a.f)[0]||'~').localeCompare(String(grapesOf(b.f)[0]||'~'),'nb')||nm(a,b)},
+    soethet:function(a,b){var x=sugarVal(a.f),y=sugarVal(b.f);return (x==null?1e9:x)-(y==null?1e9:y)||nm(a,b)},
+    soethetned:function(a,b){var x=sugarVal(a.f),y=sugarVal(b.f);return (y==null?-1:y)-(x==null?-1:x)||nm(a,b)}
+  }[L.sort||'dato']||dt;
+  rows.sort(cmp);
+  var thisYear=all.filter(function(x){return String(x.e.date||'').slice(0,4)===String(YEAR)}).length;
+  var pick=function(fn){return Array.from(new Set(all.map(function(x){return fn(x.f)}).filter(Boolean))).sort(function(a,b){return String(a).localeCompare(String(b),'nb')})};
+  var grapes=Array.from(new Set([].concat.apply([],all.map(function(x){return grapesOf(x.f)})))).sort(function(a,b){return a.localeCompare(b,'nb')});
+  var foods=Array.from(new Set([].concat.apply([],all.map(function(x){return normFood(x.f.food||[])})))).sort(function(a,b){return a.localeCompare(b,'nb')});
+  var sel=function(id,label,list,cur,allTxt){return '<div><label for="'+id+'">'+label+'</label><select id="'+id+'">'+opts(list,cur,allTxt||'Alle')+'</select></div>'};
+  var SO=[['dato','Dato (nyest)'],['eldst','Dato (eldst)'],['navn','Navn'],['poeng','Poeng (høyest)'],['poenglav','Poeng (lavest)'],['aargang','Årgang (nyest)'],['pris','Pris (høyest)'],['region','Region'],['type','Type'],['druer','Druetype'],['soethet','Søthet (tørrest først)'],['soethetned','Søthet (søtest først)']];
   var h='<h2>Drukket</h2><p class="meta">Her lagres vinene du har drukket, med dato, poeng og notater. De vises ikke i kjelleren, men blir liggende her så du kan se tilbake. '+all.length+' totalt, '+thisYear+' i '+YEAR+'.</p>'+
-   '<div class="tools"><div><label for="lg_q">Søk</label><input id="lg_q" type="search" value="'+esc(ui.lg.q)+'" placeholder="Navn, sted, notat"></div>'+
-   '<div><label for="lg_y">År</label><select id="lg_y">'+opts(years,yr,'Alle år')+'</select></div>'+
-   '<div class="full" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="logNew">Legg til drukket vin</button>'+scanLabel('Skann strekkode')+'</div></div>';
+   '<div class="tools"><div class="full" style="display:flex;gap:8px"><input id="lg_q" type="search" placeholder="Søk i navn, produsent, region, druer, sted, notat" value="'+esc(L.q||'')+'" aria-label="Søk"><label class="btn ghost" style="margin:0;display:inline-flex;align-items:center;cursor:pointer;font-size:15px;color:var(--fg)">Skann<input id="g_scan" type="file" accept="image/*" capture="environment" hidden></label></div>'+
+   sel('lg_y','År',years,L.y,'Alle år')+sel('lg_c','Land',pick(function(f){return f.country}),L.country)+sel('lg_r','Region',pick(regTop),L.reg)+
+   '<div><label for="lg_t">Type</label><select id="lg_t"><option value="">Alle</option>'+TYPES.filter(function(t){return all.some(function(x){return x.f.type===t})}).map(function(t){return '<option'+(L.type===t?' selected':'')+'>'+esc(t)+'</option>'}).join('')+'</select></div>'+
+   sel('lg_g','Druetype',grapes,L.grape)+sel('lg_f','Passer til',foods,L.food)+
+   '<div><label for="lg_sw">Søthet</label><select id="lg_sw">'+[['','Alle'],['Tørr','Tørr'],['Halvtørr','Halvtørr'],['Halvsøt','Halvsøt'],['Søt','Søt']].map(function(o){return '<option value="'+o[0]+'"'+((L.sweet||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
+   '<div><label for="lg_o">Sorter</label><select id="lg_o">'+SO.map(function(o){return '<option value="'+o[0]+'"'+((L.sort||'dato')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
+   '<div class="full" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="logNew">Legg til drukket vin</button></div></div>';
+  if(rows.length!==all.length)h+='<div class="meta" style="margin:8px 0">Viser '+rows.length+' av '+all.length+'</div>';
   if(!rows.length)return h+'<div class="empty">'+(all.length?'Ingen treff.':'Ingen er logget ennå. Åpne en vin og bruk «Registrer drukket», eller bruk «Legg til drukket vin» for en vin du har drukket et annet sted.')+'</div>';
-  return h+'<div class="list">'+rows.map(function(e){
-    var has=e.score!==''&&e.score!=null;
-    return '<div class="logrow" data-openlog="'+esc(e.id)+'" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:10px"><span class="name">'+esc(e.name)+' '+(e.vintage?esc(e.vintage):'')+'</span>'+(has?'<span class="score">'+esc(e.score)+' / 100</span>':'')+'</div>'+
-     '<div class="meta">'+esc([fdate(e.date),e.place,e.producer].filter(Boolean).join(' · '))+'</div>'+(e.note?'<div class="note">'+esc(e.note)+'</div>':'')+
-     '<div class="actions" style="margin-top:6px"><button class="btn ghost small" data-act="logEdit" data-lid="'+e.id+'">Rediger</button>'+'</div></div>';
+  return h+'<div class="list">'+rows.map(function(x){
+    var e=x.e,f=x.f,i=x.i,w=x.w;
+    return '<button class="row" data-openlog="'+esc(e.id)+'"><div class="qty zero" style="font-size:12px;padding:8px 0">'+esc(String(e.date||'').slice(0,4)||'?')+'</div>'+
+     '<div><div class="name">'+esc(e.name)+' '+(e.vintage?esc(e.vintage):(isSpirit(f)?'':'NV'))+'</div>'+
+     '<div class="meta">'+esc([i.type,normVol(f.volume),i.producer,i.region,i.country].filter(Boolean).join(' · '))+'</div>'+
+     '<div class="meta">'+esc([fdate(e.date),e.place].filter(Boolean).join(' · '))+'</div>'+(e.note?'<div class="note">'+esc(e.note)+'</div>':'')+'</div>'+
+     '<div class="right"><span class="price">'+nok(num(i.price))+'</span>'+(x.own?'<span class="score">'+esc(e.score)+' p</span>':(x.pts!=null?'<span class="score" style="color:var(--muted)">'+esc(x.pts)+'</span>':''))+'</div></button>';
   }).join('')+'</div>';
 }
 function logSnap(w){return {country:w.country||'',region:w.region||'',grape:w.grape||'',price:(w.price==null?'':w.price),site:w.site||''}}
