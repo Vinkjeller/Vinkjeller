@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.10a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.12b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -379,6 +379,112 @@ function sweetCat(w){var v=sugarVal(w);if(v==null)return w.type==='Dessert'?'Sø
 function regTop(w){return String(w.region||'').split(/\s*[,\/]\s*/)[0].trim()}
 function addedKey(w){return Math.max(+w.added||0,+w.lastAdded||0)}
 function touchAdded(w){w.lastAdded=Date.now();w.updated=Date.now()}
+/* ---------- Grapeminds (test): hent ekstra informasjon om en vin ---------- */
+var GM_BASE='https://api.grapeminds.eu/public/v1',GM_LIMIT=250;
+var GM_CC={fr:'Frankrike',it:'Italia',es:'Spania',pt:'Portugal',de:'Tyskland',at:'Østerrike',us:'USA',au:'Australia',nz:'New Zealand',za:'Sør-Afrika',ar:'Argentina',cl:'Chile',gr:'Hellas',hu:'Ungarn',ch:'Sveits',si:'Slovenia',hr:'Kroatia',ro:'Romania',bg:'Bulgaria',lb:'Libanon',il:'Israel',uy:'Uruguay',ge:'Georgia',gb:'England',no:'Norge'};
+function gmKey(){try{return localStorage.getItem('vinkjeller.gm.key')||''}catch(e){return ''}}
+function gmUsed(){try{var o=JSON.parse(localStorage.getItem('vinkjeller.gm.calls')||'{}'),m=new Date().toISOString().slice(0,7);return o.m===m?(+o.n||0):0}catch(e){return 0}}
+function gmBump(){try{var m=new Date().toISOString().slice(0,7);localStorage.setItem('vinkjeller.gm.calls',JSON.stringify({m:m,n:gmUsed()+1}))}catch(e){}}
+function gmFetch(path,lang){
+  var key=gmKey();if(!key)return Promise.reject({code:'nokey'});
+  gmBump();
+  return fetch(GM_BASE+path,{headers:{'Authorization':'Bearer '+key,'Accept':'application/json','Accept-Language':lang||'en'}}).then(function(r){return r.json().catch(function(){return null}).then(function(j){return {ok:r.ok,status:r.status,json:j}})},function(){return Promise.reject({code:'net'})});
+}
+function gmErr(x){
+  if(x&&x.code==='nokey')return 'No Grapeminds API key saved. Add it on the Backup page.';
+  if(x&&x.code==='net')return 'Could not reach Grapeminds. This is either no internet or the API does not allow calls from a browser page (CORS).';
+  if(x&&x.status===401)return 'The API key was rejected (401). Check the key on the Backup page.';
+  if(x&&x.status===429)return 'Rate or monthly limit reached (429). Try again later.';
+  return 'Unexpected response from Grapeminds'+(x&&x.status?' ('+x.status+')':'')+'.';
+}
+function gmSettings(){
+  var k=gmKey(),u=gmUsed();
+  return '<div class="panel" style="margin-top:22px"><h2 style="font-size:16px;margin:0 0 4px">Grapeminds (test)</h2><p class="meta" style="margin:0 0 8px">Adds extra wine information (grapes, description, tasting notes, food pairing text, flavour profile and drinking window) from the Grapeminds API. The key is stored only on this device. It is not synced to Dropbox and not included in backups. Vinmonopolet and DN data always take priority: Grapeminds only fills empty fields.</p>'+
+   '<label for="gm_key">API key</label><input id="gm_key" type="password" autocomplete="off" placeholder="'+(k?'Key saved ('+esc(k.slice(0,4))+'…)':'Paste key')+'">'+
+   '<div class="actions"><button class="btn small" data-act="gmKeySave">Save key</button><button class="btn ghost small" data-act="gmKeyTest">Test connection</button>'+(k?'<button class="btn ghost small" data-act="gmKeyClear">Remove key</button>':'')+'</div>'+
+   '<div class="meta" role="status" style="margin-top:6px">'+esc(ui.gmMsg||'')+'</div><div class="meta" style="margin-top:4px">Calls made from this device this month: '+u+' of '+GM_LIMIT+' (the test call is free). One wine costs about 3 calls.</div></div>';
+}
+function gmQuery(w){
+  var n=String(w.name||'').trim(),p=String(w.producer||'').trim();
+  if(p&&normS(n).indexOf(normS(p))<0)n=p+' '+n;
+  return n.slice(0,255);
+}
+function gmOpen(w){
+  ui.gm={wid:w.id,step:'loading',q:gmQuery(w),results:[],msg:'',changes:[]};
+  ui.sheet={mode:'gm',id:w.id};renderSheet();
+  if(!gmKey()){ui.gm.step='error';ui.gm.msg=gmErr({code:'nokey'});renderSheet();return}
+  gmSearch(w,ui.gm.q,true);
+}
+function gmSearch(w,q,fallback){
+  var G=ui.gm;G.step='loading';G.q=q;renderSheet();
+  if(String(q).trim().length<3){G.step='pick';G.results=[];G.msg='Type at least 3 characters.';renderSheet();return}
+  gmFetch('/wines/search?limit=10&q='+encodeURIComponent(q)).then(function(r){
+    if(ui.gm!==G)return;
+    if(!r.ok){G.step='error';G.msg=gmErr(r);renderSheet();return}
+    var list=(r.json&&(r.json.data||r.json))||[];if(!Array.isArray(list))list=[];
+    if(!list.length&&fallback&&w.producer&&q!==String(w.name||'')){return gmSearch(w,String(w.name||''),false)}
+    G.step='pick';G.results=list;G.msg=list.length?'':'No matches. Try a different search.';renderSheet();
+  },function(x){if(ui.gm!==G)return;G.step='error';G.msg=gmErr(x);renderSheet()});
+}
+function gmColor(d){
+  var c=String(d.color||'').toLowerCase(),t=String(d.type||'').toLowerCase(),st=String(d.sub_type||'').toLowerCase();
+  if(t==='spirit')return 'Brennevin';if(t==='fortified_wine')return 'Sterkvin';if(st==='sparkling')return 'Musserende';
+  return {red:'Rød',white:'Hvit',rose:'Rosé','rosé':'Rosé'}[c]||'';
+}
+function gmPick(w,id){
+  var G=ui.gm;G.step='loading';G.picked=id;renderSheet();
+  gmFetch('/wines/'+encodeURIComponent(id),'en').then(function(r){
+    if(ui.gm!==G)return;
+    if(!r.ok){G.step='error';G.msg=r.status===404&&r.json&&r.json.generating?'Grapeminds is still generating this wine. Press Retry in about 30 seconds.':gmErr(r);G.retry=id;renderSheet();return}
+    var d=(r.json&&r.json.data)||r.json||{};
+    return gmFetch('/drinking-periods/'+encodeURIComponent(id)+'?lang=en','en').then(function(r2){
+      if(ui.gm!==G)return;
+      var dp=r2.ok?((r2.json&&r2.json.data)||r2.json):null,dpNote=r2.ok?'':(r2.status===404&&r2.json&&r2.json.generating?'Drinking window is being generated by Grapeminds. Fetch again in a minute to get it.':'');
+      gmBuild(w,d,dp,dpNote);
+    },function(){if(ui.gm!==G)return;gmBuild(w,d,null,'')});
+  },function(x){if(ui.gm!==G)return;G.step='error';G.msg=gmErr(x);renderSheet()});
+}
+function gmYear(v,vint){var n=parseInt(v,10);if(!(n>0))return '';if(n>=1000)return String(n);var y=parseInt(vint,10);return y>0?String(y+n):''}
+function gmBuild(w,d,dp,dpNote){
+  var G=ui.gm,ch=[],add=function(k,label,to,on){if(to!==''&&to!=null)ch.push({k:k,label:label,to:to,on:on!==false})};
+  var grapes=(d.grapes||[]).map(function(g){return g&&g.name}).filter(Boolean),rg=d.region||{};
+  if(!w.grape&&grapes.length)add('grape','Grapes (empty today)',grapes.join(', '));
+  if(!w.region&&rg.name)add('region','Region (empty today)',rg.name);
+  if(!w.country&&rg.country&&GM_CC[String(rg.country).toLowerCase()])add('country','Country (empty today)',GM_CC[String(rg.country).toLowerCase()]);
+  if(!w.type&&gmColor(d))add('type','Type (empty today)',gmColor(d));
+  if(dp){
+    var f=gmYear(dp.from,w.vintage),t=gmYear(dp.to,w.vintage);
+    if(!w.from&&f)add('from','Drink from (empty today)',f);
+    if(!w.to&&t)add('to','Drink until (empty today)',t);
+    if((dp.from||dp.to)&&!w.vintage&&!(f||t))dpNote='The drinking window needs a vintage on the wine to be turned into years.';
+  }
+  var info={id:d.id,lwin:d.lwin||'',name:d.display_name||'',sugar:d.residual_sugar||'',desc:(d.description&&d.description.text)||'',tasting:(d.tasting_notes&&d.tasting_notes.text)||'',pairing:(d.pairing&&d.pairing.text)||'',flavor:d.flavor_profile||null,statement:dp&&dp.statement||'',young:dp&&dp.young||'',ripe:dp&&dp.ripe||'',storage:dp&&dp.storage||'',at:new Date().toISOString().slice(0,10)};
+  var any=info.desc||info.tasting||info.pairing||info.flavor||info.statement||info.storage||info.sugar;
+  add('gm','Save the Grapeminds info panel (description, tasting notes, pairing text, flavour profile, storage tips). Kept separate from your own data.',any?info:{id:d.id,name:d.display_name||'',at:info.at});
+  G.step='preview';G.detail=d;G.changes=ch;G.dpNote=dpNote||'';G.title=d.display_name||'';renderSheet();
+}
+function gmApply(w){
+  var G=ui.gm,n=0;
+  G.changes.forEach(function(c){if(!c.on)return;if(c.k==='gm')w.gm=c.to;else w[c.k]=c.to;n++});
+  if(n){w.updated=Date.now();save()}
+  ui.sheet={mode:'view',id:w.id};ui.gm=null;render();renderSheet();toast(n?'Added '+n+(n===1?' item':' items'):'Nothing selected');
+}
+function vGmSheet(){
+  var G=ui.gm,w=byId(ui.sheet.id);if(!G||!w)return '';
+  var head='<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Grapeminds"><h2 style="font-size:20px;margin-bottom:2px">Grapeminds (test)</h2><div class="meta">'+esc(w.name+' '+(w.vintage||'NV'))+'</div>',foot='<div class="actions"><button class="btn ghost" data-act="gmBack">Back to wine</button></div></div></div>';
+  if(G.step==='loading')return head+'<p class="meta" role="status" style="margin:14px 0">Contacting Grapeminds …</p>'+foot;
+  if(G.step==='error')return head+'<div class="panel" role="alert">'+esc(G.msg)+'</div>'+(G.retry?'<div class="actions"><button class="btn" data-act="gmPick" data-id="'+esc(G.retry)+'">Retry</button></div>':'')+foot;
+  if(G.step==='pick')return head+'<div class="grid2" style="margin-top:10px"><div class="full"><label for="gm_q">Search</label><div style="display:flex;gap:8px"><input id="gm_q" value="'+esc(G.q)+'"><button class="btn" data-act="gmSearch">Search</button></div></div></div>'+(G.msg?'<div class="meta" style="margin:8px 0">'+esc(G.msg)+'</div>':'<div class="meta" style="margin:8px 0">Pick the matching wine. Grapeminds lists wines without vintage, so check producer and name.</div>')+
+    G.results.map(function(r){return '<div class="logrow" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><div class="name">'+esc(r.display_name||r.producer_display_name||'(unnamed)')+'</div><div class="meta">'+esc([r.color,r.residual_sugar].filter(Boolean).join(' · '))+'</div></div><button class="btn small" data-act="gmPick" data-id="'+esc(r.id)+'">Use</button></div>'}).join('')+foot;
+  var rows=G.changes.map(function(c,i){return '<label class="chk" style="margin:8px 0;align-items:flex-start"><input type="checkbox" data-gmchk="'+i+'"'+(c.on?' checked':'')+'><span><b>'+esc(c.label)+'</b>'+(c.k==='gm'?'':'<br>'+esc(c.to))+'</span></label>'}).join('');
+  return head+'<div class="meta" style="margin:8px 0">Match: '+esc(G.title)+'</div>'+(rows||'<div class="meta" style="margin:10px 0">Nothing new to add: all fields Grapeminds could fill already have values.</div>')+(G.dpNote?'<div class="meta" style="margin:8px 0">'+esc(G.dpNote)+'</div>':'')+'<div class="meta" style="margin:8px 0">Your own data, Vinmonopolet and DN are never overwritten.</div><div class="actions"><button class="btn" data-act="gmApply">Add selected</button><button class="btn ghost" data-act="gmSearch2">Pick another match</button><button class="btn ghost" data-act="gmBack">Cancel</button></div></div></div>';
+}
+function gmHtml(w){
+  var g=w.gm;if(!g)return '';
+  var line=function(k,v){return v?'<div class="meta" style="margin-top:6px"><b>'+esc(k)+':</b> '+esc(v)+'</div>':''};
+  var fl=g.flavor&&typeof g.flavor==='object'?Object.keys(g.flavor).map(function(k){return k.charAt(0).toUpperCase()+k.slice(1)+' '+g.flavor[k]}).join(' · '):'';
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">From Grapeminds <span class="meta" style="font-weight:400">(AI-assisted, lower priority)</span></summary><div style="margin-top:6px">'+line('Matched wine',g.name)+line('Sweetness',g.sugar)+line('Description',g.desc)+line('Tasting notes',g.tasting)+line('Food pairing',g.pairing)+line('Flavour profile',fl)+line('Drinking window',g.statement)+line('Young',g.young)+line('Ripe',g.ripe)+line('Storage',g.storage)+line('Fetched',g.at)+'</div></details>';
+}
 function dnById(id){return (db.dinners||[]).filter(function(d){return d.id===id})[0]}
 function dnReserved(wid,exceptId){
   var n=0;(db.dinners||[]).forEach(function(d){if(d.status==='ferdig'||d.id===exceptId)return;d.items.forEach(function(it){if(it.wineId===wid)n+=Math.max(1,parseInt(it.n,10)||1)})});return n;
@@ -455,7 +561,8 @@ function dnFinish(d){
   d.status='ferdig';d.updated=Date.now();save();return n;
 }
 function dnRender(){var sh=document.querySelector('.sheet'),y=sh?sh.scrollTop:0;renderSheet();var s2=document.querySelector('.sheet');if(s2)s2.scrollTop=y}
-function vBackup(){
+function vBackup(){return vBackup0()+gmSettings()}
+function vBackup0(){
   return vDbx()+'<h2>Sikkerhetskopi</h2><p class="meta">Lag en kopi jevnlig, også når Dropbox-synk er på. Du kan laste ned en fil eller kopiere teksten.</p>'+
    '<label class="chk" style="margin:8px 0"><input type="checkbox" id="withPhotos" checked> Ta med etikettbilder (gir mye lengre tekst)</label>'+
    '<div class="actions" style="margin-top:0"><button class="btn" data-act="mkJson">Lag sikkerhetskopi (JSON)</button><button class="btn ghost" data-act="mkCsv">Lag CSV av vinene</button><button class="btn ghost" data-act="dlExport">Last ned som fil</button></div>'+
@@ -480,6 +587,7 @@ function renderSheet(){
   if(s.mode==='log'){host.innerHTML=vLogSheet(s.id);return}
   if(s.mode==='dinner'){host.innerHTML=vDinnerSheet(s.id);return}
   if(s.mode==='scan'){host.innerHTML=vScanSheet();return}
+  if(s.mode==='gm'){host.innerHTML=vGmSheet();return}
   if(s.mode==='logview'){host.innerHTML=vLogView(s.id);return}
   if(s.mode==='bulk'){host.innerHTML=vBulkSheet();return}
   var w=s.id?byId(s.id):null;
@@ -495,13 +603,13 @@ function renderSheet(){
      '<div><div class="meta">Poeng</div><div class="mono">'+(w.score!==''?esc(w.score)+' / 100':'–')+'</div></div>'+
      '<div><div class="meta">Lenker</div><div>'+(function(){var L=wineLinks(w).map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.k)+'</a>'});if(w.vmp)L.push('<a href="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" target="_blank" rel="noopener">Bilde</a>');return L.length?L.join(' · '):'–'})()+(w.vmp?'<div class="meta">Varenr. '+esc(w.vmp)+'</div>':'')+'</div></div></div>'+
      (w.food&&w.food.length?'<div class="meta" style="margin-top:12px">Passer til</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">'+w.food.map(function(x){return '<span class="chip mute">'+esc(x)+'</span>'}).join('')+'</div>':'')+
-     vinfoHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
+     vinfoHtml(w)+gmHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
      ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
-     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds (test)</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
     getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
     return;
   }
@@ -596,6 +704,15 @@ document.addEventListener('click',function(e){
   else if(a==='vnGo'){var nr=String(val('vn_nr')||'').replace(/\D/g,'');if(!nr){toast('Skriv inn et varenummer');return}ui.vn={nr:nr,step:1,cands:db.wines.filter(function(x){return !x.example&&String(x.vmp||'').trim()===nr}).sort(function(a,b){return String(b.vintage||'').localeCompare(String(a.vintage||''))}).map(function(x){return x.id})};render()}
   else if(a==='vnReset'){ui.vn={nr:'',step:0};render()}
   else if(a==='vnAdd'){var vw=vnAdd();if(vw){var stub=!ui.vn.cands.length;save();ui.vn={nr:'',step:0};ui.tab='kjeller';ui.sort='nyest';ui.sheet={mode:'view',id:vw.id};render();toast(stub?'Vin opprettet. Lim inn teksten fra Vinmonopolet-siden for å fylle ut resten':'Lagt til')}}
+  else if(a==='gmOpen'&&w){gmOpen(w)}
+  else if(a==='gmSearch'&&w){gmSearch(w,val('gm_q'),false)}
+  else if(a==='gmSearch2'&&w){ui.gm.step='pick';renderSheet()}
+  else if(a==='gmPick'&&w){gmPick(w,t.dataset.id)}
+  else if(a==='gmApply'&&w){gmApply(w)}
+  else if(a==='gmBack'&&w){ui.gm=null;ui.sheet={mode:'view',id:w.id};renderSheet()}
+  else if(a==='gmKeySave'){var kk=val('gm_key').trim();if(!kk){toast('Paste the key first');return}try{localStorage.setItem('vinkjeller.gm.key',kk)}catch(x){}ui.gmMsg='Key saved on this device.';render()}
+  else if(a==='gmKeyClear'){try{localStorage.removeItem('vinkjeller.gm.key')}catch(x){}ui.gmMsg='Key removed.';render()}
+  else if(a==='gmKeyTest'){var tk=val('gm_key').trim();if(tk){try{localStorage.setItem('vinkjeller.gm.key',tk)}catch(x){}}ui.gmMsg='Testing …';render();fetch(GM_BASE+'/ping',{headers:{'Authorization':'Bearer '+gmKey(),'Accept':'application/json'}}).then(function(r){return r.json().catch(function(){return null}).then(function(j){ui.gmMsg=r.ok?'Connection OK. The key works from this browser.':(r.status===401?'The key was rejected (401).':'Unexpected response ('+r.status+').');render()})},function(){ui.gmMsg=gmKey()?'Could not reach Grapeminds from the browser. If you have internet, the API most likely blocks browser calls (CORS).':'No key saved.';render()})}
   else if(a==='scanNew'){var c0=ui.sheet.code;ui.tab='import';ui.pr.ean=c0;ui.sheet=null;render();toast('Lim inn vinen så den får strekkoden')}
   else if(a==='scanLog'){ui.newEan=ui.sheet.code;ui.sheet={mode:'log',id:null};renderSheet()}
   else if(a==='scanOpen'){ui.sheet={mode:'view',id:ui.sheet.id};renderSheet()}
@@ -680,6 +797,7 @@ document.addEventListener('change',function(e){
   if(id==='cnt_site'){ui.cnt={site:e.target.value,c:{}};render();window.scrollTo(0,0);return}
   if(ds.cnt!==undefined){var cv=e.target.value.trim();if(cv==='')delete ui.cnt.c[ds.cnt];else ui.cnt.c[ds.cnt]=Math.max(0,parseInt(cv,10)||0);render();window.scrollTo(0,sy);return}
   if(id==='st_scope'){ui.statScope=e.target.value;render();window.scrollTo(0,sy);return}
+  if(ds.gmchk!==undefined&&ui.gm){ui.gm.changes[+ds.gmchk].on=e.target.checked;return}
   if(id==='vn_v'){var yw=document.getElementById('vn_ywrap');if(yw)yw.style.display=e.target.value==='__new'?'':'none';return}
   var LGM={lg_y:'y',lg_c:'country',lg_r:'reg',lg_t:'type',lg_g:'grape',lg_f:'food',lg_sw:'sweet',lg_o:'sort'};
   if(LGM[id]){ui.lg[LGM[id]]=e.target.value;render();window.scrollTo(0,sy);return}
@@ -2260,10 +2378,10 @@ function vLogg(){
     if(q&&normS([e.name,e.vintage,e.producer,e.place,e.note,f.region,f.country,f.grape].join(' ')).indexOf(q)<0)return false;
     return true;
   });
-  var nm=function(a,b){return String(a.e.name).localeCompare(String(b.e.name),'nb')},dt=function(a,b){return (String(b.e.date)+b.e.id).localeCompare(String(a.e.date)+a.e.id)};
+  var nm=function(a,b){return String(a.e.name).localeCompare(String(b.e.name),'nb')},dk=function(x){return x.e.date||''},dt=function(a,b){var x=dk(a),y=dk(b);if(!x!==!y)return x?-1:1;return (y+b.e.id).localeCompare(x+a.e.id)};
   var cmp={
     dato:dt,
-    eldst:function(a,b){return -dt(a,b)},
+    eldst:function(a,b){var x=dk(a),y=dk(b);if(!x!==!y)return x?-1:1;return (x+a.e.id).localeCompare(y+b.e.id)},
     navn:function(a,b){return nm(a,b)||dt(a,b)},
     poeng:function(a,b){return (b.pts==null?-1:b.pts)-(a.pts==null?-1:a.pts)||dt(a,b)},
     poenglav:function(a,b){return (a.pts==null?1e9:a.pts)-(b.pts==null?1e9:b.pts)||dt(a,b)},
@@ -2320,7 +2438,7 @@ function vLogView(id){
    '<div class="actions"><button class="btn ghost" data-act="logEdit" data-lid="'+esc(e.id)+'">Rediger</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
 }
 function drunkFor(w){
-  var L=db.log.filter(function(e){return e.wineId===w.id}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
+  var L=db.log.filter(function(e){return e.wineId===w.id}).sort(function(a,b){var x=a.date||'',y=b.date||'';if(!x!==!y)return x?-1:1;return y.localeCompare(x)});
   if(!L.length)return '';
   return '<div class="meta" style="margin-top:12px">Drukket ('+L.length+')</div>'+L.map(function(e){var has=e.score!==''&&e.score!=null;return '<div class="logrow"><div class="meta">'+esc([e.date?fdate(e.date):'Dato ukjent',e.place].filter(Boolean).join(' · '))+(has?' · <b>'+esc(e.score)+' / 100</b>':'')+'</div>'+(e.note?'<div class="note">'+esc(e.note)+'</div>':'')+'</div>'}).join('');
 }
