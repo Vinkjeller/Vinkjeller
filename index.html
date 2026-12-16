@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.12c</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.12d</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -447,6 +447,7 @@ function gmPick(w,id){
     },function(){if(ui.gm!==G)return;gmBuild(w,d,null,'')});
   },function(x){if(ui.gm!==G)return;G.step='error';G.msg=gmErr(x);renderSheet()});
 }
+function gmTxt(x){if(x==null)return '';if(typeof x==='string')return x;if(Array.isArray(x))return x.map(gmTxt).filter(Boolean).join(', ');if(typeof x==='object')return gmTxt(x.text||x.value||x.description||x.name||'');return String(x)}
 function gmYear(v,vint){var n=parseInt(v,10);if(!(n>0))return '';if(n>=1000)return String(n);var y=parseInt(vint,10);return y>0?String(y+n):''}
 function gmBuild(w,d,dp,dpNote){
   var G=ui.gm,ch=[],add=function(k,label,to,on){if(to!==''&&to!=null)ch.push({k:k,label:label,to:to,on:on!==false})};
@@ -461,10 +462,10 @@ function gmBuild(w,d,dp,dpNote){
     if(!w.to&&t)add('to','Drink until (empty today)',t);
     if((dp.from||dp.to)&&!w.vintage&&!(f||t))dpNote='The drinking window needs a vintage on the wine to be turned into years.';
   }
-  var info={id:d.id,lwin:d.lwin||'',name:d.display_name||'',sugar:d.residual_sugar||'',desc:(d.description&&d.description.text)||'',tasting:(d.tasting_notes&&d.tasting_notes.text)||'',pairing:(d.pairing&&d.pairing.text)||'',flavor:d.flavor_profile||null,statement:dp&&dp.statement||'',young:dp&&dp.young||'',ripe:dp&&dp.ripe||'',storage:dp&&dp.storage||'',at:new Date().toISOString().slice(0,10)};
+  var info={id:d.id,lwin:d.lwin||'',name:d.display_name||'',sugar:gmTxt(d.residual_sugar),desc:gmTxt(d.description),tasting:gmTxt(d.tasting_notes||d.tasting_note||d.tasting),pairing:gmTxt(d.pairing||d.food_pairing),flavor:d.flavor_profile||d.flavour_profile||null,statement:dp&&dp.statement||'',young:dp&&dp.young||'',ripe:dp&&dp.ripe||'',storage:dp&&dp.storage||'',at:new Date().toISOString().slice(0,10)};
   var any=info.desc||info.tasting||info.pairing||info.flavor||info.statement||info.storage||info.sugar;
   add('gm','Save the Grapeminds info panel (description, tasting notes, pairing text, flavour profile, storage tips). Kept separate from your own data.',any?info:{id:d.id,name:d.display_name||'',at:info.at});
-  G.step='preview';G.detail=d;G.changes=ch;G.dpNote=dpNote||'';G.title=d.display_name||'';renderSheet();
+  G.raw=JSON.stringify({detail:d,drinking:dp,dpNote:dpNote||''},null,1);G.step='preview';G.detail=d;G.changes=ch;G.dpNote=dpNote||'';G.title=d.display_name||'';renderSheet();
 }
 function gmApply(w){
   var G=ui.gm,n=0;
@@ -480,7 +481,7 @@ function vGmSheet(){
   if(G.step==='pick')return head+'<div class="grid2" style="margin-top:10px"><div class="full"><label for="gm_q">Search</label><div style="display:flex;gap:8px"><input id="gm_q" value="'+esc(G.q)+'"><button class="btn" data-act="gmSearch">Search</button></div></div></div>'+(G.msg?'<div class="meta" style="margin:8px 0">'+esc(G.msg)+'</div>':'<div class="meta" style="margin:8px 0">Pick the matching wine. Grapeminds lists wines without vintage, so check producer and name.</div>')+
     G.results.map(function(r){return '<div class="logrow" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><div class="name">'+esc(r.display_name||r.producer_display_name||'(unnamed)')+'</div><div class="meta">'+esc([r.color,r.residual_sugar].filter(Boolean).join(' · '))+'</div></div><button class="btn small" data-act="gmPick" data-id="'+esc(r.id)+'">Use</button></div>'}).join('')+foot;
   var rows=G.changes.map(function(c,i){return '<label class="chk" style="margin:8px 0;align-items:flex-start"><input type="checkbox" data-gmchk="'+i+'"'+(c.on?' checked':'')+'><span><b>'+esc(c.label)+'</b>'+(c.k==='gm'?'':'<br>'+esc(c.to))+'</span></label>'}).join('');
-  return head+'<div class="meta" style="margin:8px 0">Match: '+esc(G.title)+'</div>'+(rows||'<div class="meta" style="margin:10px 0">Nothing new to add: all fields Grapeminds could fill already have values.</div>')+(G.dpNote?'<div class="meta" style="margin:8px 0">'+esc(G.dpNote)+'</div>':'')+'<div class="meta" style="margin:8px 0">Your own data, Vinmonopolet and DN are never overwritten.</div><div class="actions"><button class="btn" data-act="gmApply">Add selected</button><button class="btn ghost" data-act="gmSearch2">Pick another match</button><button class="btn ghost" data-act="gmBack">Cancel</button></div></div></div>';
+  return head+'<div class="meta" style="margin:8px 0">Match: '+esc(G.title)+'</div>'+(rows||'<div class="meta" style="margin:10px 0">Nothing new to add: all fields Grapeminds could fill already have values.</div>')+(G.dpNote?'<div class="meta" style="margin:8px 0">'+esc(G.dpNote)+'</div>':'')+'<div class="meta" style="margin:8px 0">Your own data, Vinmonopolet and DN are never overwritten.</div><details style="margin:8px 0"><summary class="meta" style="cursor:pointer">Raw Grapeminds response (debug)</summary><pre style="white-space:pre-wrap;word-break:break-word;font-size:11px;max-height:260px;overflow:auto">'+esc(G.raw||'')+'</pre></details><div class="actions"><button class="btn" data-act="gmApply">Add selected</button><button class="btn ghost" data-act="gmSearch2">Pick another match</button><button class="btn ghost" data-act="gmBack">Cancel</button></div></div></div>';
 }
 function gmHtml(w){
   var g=w.gm;if(!g)return '';
