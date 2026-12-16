@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.13a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.13b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -379,7 +379,7 @@ function sweetCat(w){var v=sugarVal(w);if(v==null)return w.type==='Dessert'?'Sø
 function regTop(w){return String(w.region||'').split(/\s*[,\/]\s*/)[0].trim()}
 function addedKey(w){return Math.max(+w.added||0,+w.lastAdded||0)}
 function touchAdded(w){w.lastAdded=Date.now();w.updated=Date.now()}
-/* ---------- Grapeminds (test): hent ekstra informasjon om en vin ---------- */
+/* ---------- Grapeminds: hent ekstra informasjon om en vin ---------- */
 var GM_BASE='https://api.grapeminds.eu/public/v1',GM_LIMIT=250;
 var GM_CC={fr:'Frankrike',it:'Italia',es:'Spania',pt:'Portugal',de:'Tyskland',at:'Østerrike',us:'USA',au:'Australia',nz:'New Zealand',za:'Sør-Afrika',ar:'Argentina',cl:'Chile',gr:'Hellas',hu:'Ungarn',ch:'Sveits',si:'Slovenia',hr:'Kroatia',ro:'Romania',bg:'Bulgaria',lb:'Libanon',il:'Israel',uy:'Uruguay',ge:'Georgia',gb:'England',no:'Norge'};
 function gmLs(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
@@ -410,7 +410,7 @@ function gmErr(x){
 }
 function gmSettings(){
   var u=gmUsed();
-  return '<div class="panel" style="margin-top:22px"><h2 style="font-size:16px;margin:0 0 4px">Grapeminds (test)</h2><p class="meta" style="margin:0 0 8px">Adds extra wine information from Grapeminds through your own small proxy (a free Cloudflare Worker). The Grapeminds API key lives only in the proxy. The address and token below are stored only on this device, not synced and not in backups. Vinmonopolet and DN data always take priority: Grapeminds only fills empty fields.</p>'+
+  return '<div class="panel" style="margin-top:22px"><h2 style="font-size:16px;margin:0 0 4px">Grapeminds</h2><p class="meta" style="margin:0 0 8px">Adds extra wine information from Grapeminds through your own small proxy (a free Cloudflare Worker). The Grapeminds API key lives only in the proxy. The address and token below are stored only on this device, not synced and not in backups. Vinmonopolet and DN data always take priority: Grapeminds only fills empty fields.</p>'+
    '<label for="gm_url">Proxy address</label><input id="gm_url" type="url" autocomplete="off" placeholder="https://grapeminds-proxy.yourname.workers.dev" value="'+esc(gmKey())+'">'+
    '<label for="gm_tok" style="margin-top:8px">App token</label><input id="gm_tok" type="password" autocomplete="off" placeholder="'+(gmLs('vinkjeller.gm.token')?'Token saved':'Paste token')+'">'+
    '<div class="actions"><button class="btn small" data-act="gmKeySave">Save</button><button class="btn ghost small" data-act="gmKeyTest">Test connection</button>'+(gmKey()&&gmLs('vinkjeller.gm.token')?'<button class="btn ghost small" data-act="gmShare">Copy setup link</button>':'')+(gmKey()?'<button class="btn ghost small" data-act="gmKeyClear">Remove</button>':'')+'</div>'+
@@ -488,7 +488,7 @@ function gmApply(w){
 }
 function vGmSheet(){
   var G=ui.gm,w=byId(ui.sheet.id);if(!G||!w)return '';
-  var head='<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Grapeminds"><h2 style="font-size:20px;margin-bottom:2px">Grapeminds (test)</h2><div class="meta">'+esc(w.name+' '+(w.vintage||'NV'))+'</div>',foot='<div class="actions"><button class="btn ghost" data-act="gmBack">Back to wine</button></div></div></div>';
+  var head='<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Grapeminds"><h2 style="font-size:20px;margin-bottom:2px">Grapeminds</h2><div class="meta">'+esc(w.name+' '+(w.vintage||'NV'))+'</div>',foot='<div class="actions"><button class="btn ghost" data-act="gmBack">Back to wine</button></div></div></div>';
   if(G.step==='loading')return head+'<p class="meta" role="status" style="margin:14px 0">Contacting Grapeminds …</p>'+foot;
   if(G.step==='error')return head+'<div class="panel" role="alert">'+esc(G.msg)+'</div>'+(G.retry?'<div class="actions"><button class="btn" data-act="gmPick" data-id="'+esc(G.retry)+'">Retry</button></div>':'')+foot;
   if(G.step==='pick')return head+'<div class="grid2" style="margin-top:10px"><div class="full"><label for="gm_q">Search</label><div style="display:flex;gap:8px"><input id="gm_q" value="'+esc(G.q)+'"><button class="btn" data-act="gmSearch">Search</button></div></div></div>'+(G.msg?'<div class="meta" style="margin:8px 0">'+esc(G.msg)+'</div>':'<div class="meta" style="margin:8px 0">Pick the matching wine. Grapeminds lists wines without vintage, so check producer and name.</div>')+
@@ -620,13 +620,13 @@ function renderSheet(){
      '<div><div class="meta">Poeng</div><div class="mono">'+(w.score!==''?esc(w.score)+' / 100':'–')+'</div></div>'+
      '<div><div class="meta">Lenker</div><div>'+(function(){var L=wineLinks(w).map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.k)+'</a>'});if(w.vmp)L.push('<a href="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" target="_blank" rel="noopener">Bilde</a>');return L.length?L.join(' · '):'–'})()+(w.vmp?'<div class="meta">Varenr. '+esc(w.vmp)+'</div>':'')+'</div></div></div>'+
      (w.food&&w.food.length?'<div class="meta" style="margin-top:12px">Passer til</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">'+w.food.map(function(x){return '<span class="chip mute">'+esc(x)+'</span>'}).join('')+'</div>':'')+
-     vinfoHtml(w)+gmHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
-     ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
+     vinfoHtml(w)+gmHtml(w)+ratingsPanel(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
+     dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
-     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds (test)</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
     getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
     return;
   }
