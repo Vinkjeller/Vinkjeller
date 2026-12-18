@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.18a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.18b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -398,11 +398,28 @@ function gmBump(){try{var m=new Date().toISOString().slice(0,7);localStorage.set
 (function(){try{var m=/^#gm=([^|]+)\|(.+)$/.exec(location.hash||'');if(m){localStorage.setItem('vinkjeller.gm.proxy',decodeURIComponent(m[1]));localStorage.setItem('vinkjeller.gm.token',decodeURIComponent(m[2]));history.replaceState(null,'',location.pathname+location.search)}}catch(e){}})();
 function vmpLookup(nr){
   if(!gmKey())return Promise.resolve({state:'noproxy'});
-  return fetch(gmProxy()+'/vmp/details-normal?productId='+encodeURIComponent(nr),{headers:{'X-App-Token':gmLs('vinkjeller.gm.token'),'Accept':'application/json'}}).then(function(r){
+  var H={'X-App-Token':gmLs('vinkjeller.gm.token'),'Accept':'application/json'};
+  var old=function(){return fetch(gmProxy()+'/vmp/details-normal?productId='+encodeURIComponent(nr),{headers:H}).then(function(r){
     if(r.status===401||r.status===403||r.status===502)return {state:'denied'};
     if(!r.ok)return {state:'error'};
-    return r.json().then(function(j){var a=Array.isArray(j)?j:(j&&j.data)||[];var p=a[0]&&a[0].basic;return p&&p.productShortName?{state:'found',name:String(p.productShortName)}:{state:'none'}},function(){return {state:'error'}});
-  },function(){return {state:'error'}});
+    return r.json().then(function(j){var a=Array.isArray(j)?j:(j&&j.data)||[];var p=a[0]&&a[0].basic;return p&&p.productShortName?{state:'found',name:String(p.productShortName),meta:null}:{state:'none'}},function(){return {state:'error'}});
+  },function(){return {state:'error'}})};
+  return fetch(gmProxy()+'/vmp/product?productId='+encodeURIComponent(nr),{headers:H}).then(function(r){
+    if(r.status===401||r.status===403)return {state:'denied'};
+    if(!r.ok)return old();
+    return r.json().then(function(j){
+      if(!j||!j.found||!j.meta||!j.meta.name)return old();
+      var m=j.meta,sv=splitVintage(m.name);if(sv.vintage&&sv.name!==m.name){m.name=sv.name;if(!m.vintage)m.vintage=sv.vintage}
+      return {state:'found',name:m.name,vintage:m.vintage||'',meta:m};
+    },function(){return old()});
+  },function(){return old()});
+}
+function applyVmpMeta(w,m){
+  var n=0;
+  detailPlan(w,m).forEach(function(x){if(x[0]==='food')w.food=x[1].slice();else w[x[0]]=x[1];n++});
+  if(m.drinkReady&&!w.from){w.from=String(YEAR);n++}
+  if(m.expired&&m.vinfo&&m.vinfo.Status&&!(w.vinfo&&w.vinfo.Status)){w.vinfo=Object.assign({},w.vinfo||{},{Status:m.vinfo.Status})}
+  return n;
 }
 function gmFetch(path,lang){
   var key=gmKey();if(!key)return Promise.reject({code:'nokey'});
@@ -634,7 +651,7 @@ function renderSheet(){
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
-     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button><button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button>'+(w.vmp&&gmKey()?'<button class="btn ghost" data-act="vmpFill">Oppdater fra Vinmonopolet</button>':'')+'<button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
     getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
     return;
   }
@@ -726,7 +743,7 @@ document.addEventListener('click',function(e){
   else if(a==='guessTypes'){var gn=0;db.wines.forEach(function(x){if(!x.type&&!x.example){var g=inferType(x);if(g){x.type=g;gn++}}});save();render();toast(gn+' viner fikk type. Resten må du velge selv.')}
   else if(a==='fromText'){ui.sheet=null;ui.tab='import';render();var pt=document.getElementById('pr_text');if(pt)pt.focus()}
   else if(a==='logNew'){ui.newEan='';ui.sheet={mode:'log',id:null};renderSheet()}
-  else if(a==='vnGo'){var nr=String(val('vn_nr')||'').replace(/\D/g,'');if(!nr){toast('Skriv inn et varenummer');return}ui.vn={nr:nr,step:1,cands:db.wines.filter(function(x){return !x.example&&String(x.vmp||'').trim()===nr}).sort(function(a,b){return String(b.vintage||'').localeCompare(String(a.vintage||''))}).map(function(x){return x.id})};render();var vo=ui.vn;if(!vo.cands.length){vo.look='loading';vmpLookup(vo.nr).then(function(r){if(ui.vn!==vo)return;vo.look=r.state;if(r.name)vo.vmpName=r.name;if(!(document.getElementById('vn_name')&&document.getElementById('vn_name').value))render()})}}
+  else if(a==='vnGo'){var nr=String(val('vn_nr')||'').replace(/\D/g,'');if(!nr){toast('Skriv inn et varenummer');return}ui.vn={nr:nr,step:1,cands:db.wines.filter(function(x){return !x.example&&String(x.vmp||'').trim()===nr}).sort(function(a,b){return String(b.vintage||'').localeCompare(String(a.vintage||''))}).map(function(x){return x.id})};render();var vo=ui.vn;if(!vo.cands.length){vo.look='loading';vmpLookup(vo.nr).then(function(r){if(ui.vn!==vo)return;vo.look=r.state;if(r.name)vo.vmpName=r.name;if(r.meta)vo.meta=r.meta;if(r.vintage)vo.vmpVint=r.vintage;if(!(document.getElementById('vn_name')&&document.getElementById('vn_name').value))render()})}}
   else if(a==='vnReset'){ui.vn={nr:'',step:0};render()}
   else if(a==='vnAdd'){var vw=vnAdd();if(vw){var stub=!ui.vn.cands.length;save();ui.vn={nr:'',step:0};ui.tab='kjeller';ui.sort='nyest';ui.sheet={mode:'view',id:vw.id};render();toast(stub?'Vin opprettet. Lim inn teksten fra Vinmonopolet-siden for å fylle ut resten':'Lagt til')}}
   else if(a==='gmOpen'&&w){gmOpen(w)}
@@ -735,6 +752,7 @@ document.addEventListener('click',function(e){
   else if(a==='gmPick'&&w){gmPick(w,t.dataset.id)}
   else if(a==='gmApply'&&w){gmApply(w)}
   else if(a==='gmBack'&&w){ui.gm=null;ui.sheet={mode:'view',id:w.id};renderSheet()}
+  else if(a==='vmpFill'&&w){toast('Henter fra Vinmonopolet …');vmpLookup(w.vmp).then(function(r){if(r.state!=='found'||!r.meta){toast(r.state==='denied'?'Avvist. Sjekk token under Sikkerhetskopi.':'Fant ikke produktet hos Vinmonopolet');return}var n=applyVmpMeta(w,r.meta);if(n){w.updated=Date.now();save()}renderSheet();toast(n?n+' felt fylt inn fra Vinmonopolet':'Ingenting nytt å fylle inn')})}
   else if(a==='vmpProbe'){var pn=val('vp_nr').replace(/\D/g,'');if(!pn){toast('Skriv inn et varenummer');return}ui.vpOut='Henter …';var po=document.getElementById('vp_out');if(po)po.value=ui.vpOut;fetch(gmProxy()+'/probe/vmp?productId='+pn,{headers:{'X-App-Token':gmLs('vinkjeller.gm.token')}}).then(function(r){return r.text().then(function(t){ui.vpOut='HTTP '+r.status+'\n'+t;var o=document.getElementById('vp_out');if(o)o.value=ui.vpOut})},function(){ui.vpOut='Kunne ikke nå proxyen.';var o=document.getElementById('vp_out');if(o)o.value=ui.vpOut})}
   else if(a==='gmShare'){var lk=location.origin+location.pathname+'#gm='+encodeURIComponent(gmKey())+'|'+encodeURIComponent(gmLs('vinkjeller.gm.token'));(navigator.clipboard?navigator.clipboard.writeText(lk):Promise.reject()).then(function(){toast('Setup link copied. Send it privately only.')},function(){ui.gmMsg='Copy failed. Setup link: '+lk;render()})}
   else if(a==='gmKeySave'){var uu=val('gm_url').trim(),tt=val('gm_tok').trim();if(!uu){toast('Paste the proxy address first');return}try{localStorage.setItem('vinkjeller.gm.proxy',uu);if(tt)localStorage.setItem('vinkjeller.gm.token',tt)}catch(x){}ui.gmMsg='Saved on this device.';render()}
@@ -1093,7 +1111,7 @@ function vVnr(){
   if(c.length){
     return h+'<div class="panel"><div class="name">Du har denne fra før</div><div class="meta" style="margin:2px 0 8px">'+esc(c[0].name)+'. Det er ofte samme varenummer på flere årganger, så velg hvilken årgang du legger til.</div><div class="grid2"><div class="full"><label for="vn_v">Årgang</label><select id="vn_v">'+c.map(function(w){return '<option value="'+esc(w.id)+'">'+esc(w.vintage||'NV')+' ('+(+w.qty||0)+' fl. i kjelleren)</option>'}).join('')+'<option value="__new">En annen årgang …</option></select></div><div id="vn_ywrap" class="full" style="display:none"><label for="vn_y">Ny årgang</label><input id="vn_y" inputmode="numeric" placeholder="f.eks. 2021 eller NV" autocomplete="off"></div>'+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
   }
-  return h+'<div class="panel"><div class="name">Nytt varenummer</div><div class="meta" style="margin:2px 0 8px">Du har ikke en vin med varenummer '+esc(st.nr)+' fra før. Oppgi navn og årgang. Etterpå kan du lime inn teksten fra produktsiden under «Kopiert tekst», så fylles resten inn automatisk.</div><div class="grid2"><div class="full"><label for="vn_name">Navn</label><input id="vn_name" autocomplete="off" value="'+esc(st.vmpName||'')+'"><div class="meta" role="status" style="margin-top:4px">'+({loading:'Slår opp navn hos Vinmonopolet …',found:'Navnet er hentet fra Vinmonopolet. Rediger om nødvendig.',none:'Fant ikke varenummeret hos Vinmonopolet.',denied:'Oppslaget ble avvist. Sjekk token under Sikkerhetskopi.',error:'Kunne ikke slå opp navnet. Skriv det inn selv.'}[st.look]||'')+'</div></div><div><label for="vn_y">Årgang</label><input id="vn_y" inputmode="numeric" placeholder="2021 eller NV" autocomplete="off"></div>'+typeSel('vn_t','','Ukjent')+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
+  return h+'<div class="panel"><div class="name">Nytt varenummer</div><div class="meta" style="margin:2px 0 8px">Du har ikke en vin med varenummer '+esc(st.nr)+' fra før. Oppgi navn og årgang. Etterpå kan du lime inn teksten fra produktsiden under «Kopiert tekst», så fylles resten inn automatisk.</div><div class="grid2"><div class="full"><label for="vn_name">Navn</label><input id="vn_name" autocomplete="off" value="'+esc(st.vmpName||'')+'"><div class="meta" role="status" style="margin-top:4px">'+({loading:'Slår opp navn hos Vinmonopolet …',found:(st.meta?'Hentet fra Vinmonopolet: navn, land, druer, smak og mer. Rediger om nødvendig.':'Navnet er hentet fra Vinmonopolet. Rediger om nødvendig.'),none:'Fant ikke varenummeret hos Vinmonopolet.',denied:'Oppslaget ble avvist. Sjekk token under Sikkerhetskopi.',error:'Kunne ikke slå opp navnet. Skriv det inn selv.'}[st.look]||'')+'</div></div><div><label for="vn_y">Årgang</label><input id="vn_y" inputmode="numeric" placeholder="2021 eller NV" autocomplete="off" value="'+esc(st.vmpVint||'')+'"></div>'+typeSel('vn_t','','Ukjent')+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
 }
 function vnAdd(){
   var st=ui.vn,q=Math.max(1,parseInt(val('vn_q'),10)||1),yr=String(val('vn_y')||'').trim(),vint=/^nv$/i.test(yr)?'':yr;
@@ -1110,7 +1128,7 @@ function vnAdd(){
   }else{
     var nm=val('vn_name').trim();if(!nm){toast('Skriv inn navnet på vinen');return null}
     w={id:uid(),name:nm,producer:'',vintage:vint,country:'',region:'',grape:'',qty:q,price:'',nowPrice:'',location:'',site:defSite(),from:'',to:'',score:'',notes:'',vmp:st.nr,ean:'',type:val('vn_t')||'',ratings:[],added:Date.now(),lastAdded:Date.now(),updated:Date.now()};
-    if(!vint)w.noVintage=true;db.wines.push(w);
+    if(!vint)w.noVintage=true;if(st.meta)applyVmpMeta(w,st.meta);db.wines.push(w);
   }
   return w;
 }
