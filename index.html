@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.19b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.19c</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -499,7 +499,7 @@ function dbRun(){
   var looked=dbMap('vinkjeller.db.looked'),sigs=dbMap('vinkjeller.db.sig'),changed=0,fail=false;
   if(gmLs('vinkjeller.db.base')!=='1'){db.wines.forEach(function(w){looked[w.id]=1});dbSetMap('vinkjeller.db.looked',looked);try{localStorage.setItem('vinkjeller.db.base','1')}catch(e){}}
   var todo=db.wines.filter(function(w){return dbIdent(w)&&!looked[w.id]&&!dbEditing(w)}).slice(0,12),chain=Promise.resolve();
-  todo.forEach(function(w){chain=chain.then(function(){if(fail)return;return dbLookupWine(w).then(function(n){looked[w.id]=1;if(n){w.updated=Date.now();changed+=n}},function(){fail=true})})});
+  todo.forEach(function(w){chain=chain.then(function(){if(fail)return;return dbLookupWine(w).then(function(n){looked[w.id]=1;if(n){w.updated=Date.now();changed+=n}dbStat('look',Date.now())},function(x){fail=true;dbStat('err','Oppslag feilet'+(x&&x.status?' ('+x.status+')':''));dbStat('errAt',Date.now())})})});
   chain.then(function(){
     dbSetMap('vinkjeller.db.looked',looked);
     if(changed){save();var ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);if(!typing&&!(ui.sheet&&ui.sheet.mode==='edit')){render();if(ui.sheet&&ui.sheet.mode==='view')renderSheet()}toast('Fylte inn '+changed+' felt fra felles database')}
@@ -509,7 +509,7 @@ function dbRun(){
     var more=pend.length>40;pend=pend.slice(0,40);
     var batches=[],cur=null;pend.forEach(function(p){if(!cur||cur.items.length+p.it.length>10){cur={items:[],ps:[]};batches.push(cur)}cur.items=cur.items.concat(p.it);cur.ps.push(p)});
     var ch2=Promise.resolve();
-    batches.forEach(function(b){ch2=ch2.then(function(){if(fail)return;return dbReq('/db/contribute',{device:dbDev(),items:b.items}).then(function(){b.ps.forEach(function(p){sigs[p.w.id]=p.sg});dbSetMap('vinkjeller.db.sig',sigs)},function(){fail=true})})});
+    batches.forEach(function(b){ch2=ch2.then(function(){if(fail)return;return dbReq('/db/contribute',{device:dbDev(),items:b.items}).then(function(){b.ps.forEach(function(p){sigs[p.w.id]=p.sg});dbSetMap('vinkjeller.db.sig',sigs);dbStat('up',Date.now());dbStat('err','')},function(x){fail=true;dbStat('err','Opplasting feilet'+(x&&x.status?' ('+x.status+')':''));dbStat('errAt',Date.now())})})});
     return ch2.then(function(){dbBusy=false;if(!fail&&(more||todo.length===12)){clearTimeout(dbTimer);dbTimer=setTimeout(dbRun,1200)}});
   }).then(null,function(){dbBusy=false});
 }
@@ -518,7 +518,7 @@ function dbSetCorrQ(q){try{localStorage.setItem('vinkjeller.db.corr',JSON.string
 function dbFlushCorr(){
   var q=dbCorrQ();if(!q.length||!dbOn())return Promise.resolve();
   var items=[];q.forEach(function(x){items=items.concat(x)});
-  return dbReq('/db/contribute',{device:dbDev(),items:items.slice(0,10)}).then(function(){var rest=items.slice(10);dbSetCorrQ(rest.length?[rest]:[]);if(rest.length)return dbFlushCorr()},function(){});
+  return dbReq('/db/contribute',{device:dbDev(),items:items.slice(0,10)}).then(function(){var rest=items.slice(10);dbSetCorrQ(rest.length?[rest]:[]);dbStat('up',Date.now());toast('Rettelse sendt til felles database');if(rest.length)return dbFlushCorr()},function(x){dbStat('err','Rettelse ikke sendt'+(x&&x.status?' ('+x.status+')':'')+', prøver igjen senere');dbStat('errAt',Date.now())});
 }
 function dbCorrections(old,w){
   var vals=function(x){var o={};DB_CORE.forEach(function(k){o[k]=String(x[k]==null?'':x[k]).trim()});o.food=(x.food||[]).join(', ');o.from=String(x.from==null?'':x.from).trim();o.to=String(x.to==null?'':x.to).trim();return o};
@@ -529,6 +529,29 @@ function dbCorrections(old,w){
   if(Object.keys(prod).length)it.push(Object.assign({},base,{level:'product',source:'manual',data:prod}));
   if(old.id.vintage&&old.id.vintage===dbVint(w)){['from','to'].forEach(function(k){if(b[k]&&b[k]!==a[k])vin[k]=w[k]});if(Object.keys(vin).length)it.push(Object.assign({},base,{level:'vintage',source:'manual',data:vin}))}
   return it;
+}
+function dbStat(k,v){var o=dbMap('vinkjeller.db.stat');o[k]=v;dbSetMap('vinkjeller.db.stat',o)}
+function dbPending(){var sigs=dbMap('vinkjeller.db.sig'),n=0;db.wines.forEach(function(w){if(!dbIdent(w))return;var it=dbItems(w);if(it.length&&sigs[w.id]!==dbHash(JSON.stringify(it)))n++});return n+dbCorrQ().reduce(function(a,x){return a+x.length},0)}
+function dbWhen(ms){if(!ms)return 'aldri';var d=new Date(+ms);return d.toLocaleDateString('nb-NO')+' '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})}
+function dbStatusHtml(){
+  var st=dbMap('vinkjeller.db.stat'),p=dbPending();
+  return '<div class="meta" style="margin-top:8px;line-height:1.6">Siste opplasting: '+esc(dbWhen(st.up))+'<br>Siste oppslag: '+esc(dbWhen(st.look))+'<br>Venter på å sendes: '+p+(p?' (sendes automatisk)':'')+(st.err?'<br>Siste feil: '+esc(st.err)+' ('+esc(dbWhen(st.errAt))+')':'')+'</div>';
+}
+var DB_SRC={manual:'Rettet av bruker',vmp:'Vinmonopolet',dn:'DN',vivino:'Vivino',gm:'Grapeminds',other:'Annet'};
+function dbPanelHtml(w){
+  if(!dbOn()||!dbIdent(w))return '';
+  var sg=dbMap('vinkjeller.db.sig')[w.id],it=dbItems(w),sent=!it.length||sg===dbHash(JSON.stringify(it));
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Felles database <span class="meta" style="font-weight:400">('+(sent?'sendt':'venter på å sendes')+')</span></summary><div style="margin-top:8px"><button class="btn ghost small" data-act="dbShow">Se hva databasen har</button><div id="db_show" class="meta" style="margin-top:8px"></div></div></details>';
+}
+function dbShowHtml(res){
+  if(!res||!res.found)return 'Databasen har ingenting om denne vinen ennå.';
+  var rows=(res.slots||[]).slice().sort(function(a,b){return String(a.vintage).localeCompare(String(b.vintage))||(a.source>b.source?1:-1)}).map(function(sl){
+    var d=sl.data||{},keys=Object.keys(d),txt;
+    if(sl.source==='manual')txt=keys.map(function(k){return esc(k)+': '+esc(Array.isArray(d[k])?d[k].join(', '):d[k])}).join('; ');
+    else txt=keys.map(function(k){return esc(k)+(k==='ratings'?' ('+d[k].length+')':'')}).join(', ');
+    return '<div style="margin-top:6px"><b>'+esc(DB_SRC[sl.source]||sl.source)+'</b> · '+(sl.vintage?'årgang '+esc(sl.vintage):'produkt')+' · '+esc(dbWhen(sl.updated))+' · enhet '+esc(String(sl.device||'?').slice(0,6))+'<br>'+txt+'</div>';
+  }).join('');
+  return 'Nøkkel: <b>'+esc(res.key)+'</b>'+rows;
 }
 function dbFillAll(){
   var list=db.wines.filter(dbIdent),i=0,n=0,done=0,bad=0,looked=dbMap('vinkjeller.db.looked');
@@ -557,7 +580,7 @@ function gmSettings(){
    '<label for="gm_url">Proxy address</label><input id="gm_url" type="url" autocomplete="off" placeholder="https://grapeminds-proxy.yourname.workers.dev" value="'+esc(gmKey())+'">'+
    '<label for="gm_tok" style="margin-top:8px">App token</label><input id="gm_tok" type="password" autocomplete="off" placeholder="'+(gmLs('vinkjeller.gm.token')?'Token saved':'Paste token')+'">'+
    '<div class="actions"><button class="btn small" data-act="gmKeySave">Save</button><button class="btn ghost small" data-act="gmKeyTest">Test connection</button><button class="btn ghost small" data-act="gmDbTest">Test shared database</button>'+(gmKey()&&gmLs('vinkjeller.gm.token')?'<button class="btn ghost small" data-act="gmShare">Copy setup link</button>':'')+(gmKey()?'<button class="btn ghost small" data-act="gmKeyClear">Remove</button>':'')+'</div>'+
-   '<div class="meta" role="status" style="margin-top:6px">'+esc(ui.gmMsg||'')+'</div>'+(gmKey()?'<label class="chk" style="margin-top:10px"><input type="checkbox" id="db_on"'+(gmLs('vinkjeller.db.off')==='1'?'':' checked')+'><span>Use the shared database (fills in known wine info automatically and shares what you add)</span></label><div class="actions"><button class="btn ghost small" data-act="dbFillAll">Update all my wines from the shared database</button><span class="meta" id="db_prog"></span></div>':'')+(gmKey()?'<details style="margin-top:10px"><summary class="meta" style="cursor:pointer">Test: Vinmonopolet-nettsiden (uten API)</summary><div class="meta" style="margin:6px 0">Viser hva vinmonopolet.no returnerer for et varenummer. Bare for testing.</div><div style="display:flex;gap:8px"><input id="vp_nr" inputmode="numeric" placeholder="Varenummer"><button class="btn small" data-act="vmpProbe">Test</button></div><textarea id="vp_out" readonly style="margin-top:8px;min-height:160px;font-size:11px">'+esc(ui.vpOut||'')+'</textarea></details>':'')+'<div class="meta" style="margin-top:4px">Calls made from this device this month: '+u+' of '+GM_LIMIT+' (the test call is free). One wine costs about 3 calls.</div></div>';
+   '<div class="meta" role="status" style="margin-top:6px">'+esc(ui.gmMsg||'')+'</div>'+(gmKey()?'<label class="chk" style="margin-top:10px"><input type="checkbox" id="db_on"'+(gmLs('vinkjeller.db.off')==='1'?'':' checked')+'><span>Use the shared database (fills in known wine info automatically and shares what you add)</span></label><div class="actions"><button class="btn ghost small" data-act="dbFillAll">Update all my wines from the shared database</button><span class="meta" id="db_prog"></span></div>'+dbStatusHtml():'')+(gmKey()?'<details style="margin-top:10px"><summary class="meta" style="cursor:pointer">Test: Vinmonopolet-nettsiden (uten API)</summary><div class="meta" style="margin:6px 0">Viser hva vinmonopolet.no returnerer for et varenummer. Bare for testing.</div><div style="display:flex;gap:8px"><input id="vp_nr" inputmode="numeric" placeholder="Varenummer"><button class="btn small" data-act="vmpProbe">Test</button></div><textarea id="vp_out" readonly style="margin-top:8px;min-height:160px;font-size:11px">'+esc(ui.vpOut||'')+'</textarea></details>':'')+'<div class="meta" style="margin-top:4px">Calls made from this device this month: '+u+' of '+GM_LIMIT+' (the test call is free). One wine costs about 3 calls.</div></div>';
 }
 function gmQuery(w){
   var n=String(w.name||'').trim(),p=String(w.producer||'').trim();
@@ -763,7 +786,7 @@ function renderSheet(){
      '<div><div class="meta">Poeng</div><div class="mono">'+(w.score!==''?esc(w.score)+' / 100':'–')+'</div></div>'+
      '<div><div class="meta">Lenker</div><div>'+(function(){var L=wineLinks(w).map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.k)+'</a>'});if(w.vmp)L.push('<a href="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" target="_blank" rel="noopener">Bilde</a>');return L.length?L.join(' · '):'–'})()+(w.vmp?'<div class="meta">Varenr. '+esc(w.vmp)+'</div>':'')+'</div></div></div>'+
      (w.food&&w.food.length?'<div class="meta" style="margin-top:12px">Passer til</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">'+w.food.map(function(x){return '<span class="chip mute">'+esc(x)+'</span>'}).join('')+'</div>':'')+
-     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
+     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+dbPanelHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
      ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
@@ -871,6 +894,7 @@ document.addEventListener('click',function(e){
   else if(a==='gmApply'&&w){gmApply(w)}
   else if(a==='gmBack'&&w){ui.gm=null;ui.sheet={mode:'view',id:w.id};renderSheet()}
   else if(a==='gmDbTest'){if(!gmKey()){ui.gmMsg='No proxy address saved.';render();return}ui.gmMsg='Testing database …';render();fetch(gmProxy()+'/db/status',{headers:{'X-App-Token':gmLs('vinkjeller.gm.token')}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){ui.gmMsg=r.ok&&j.ok?'Shared database OK: '+j.wines+' wines, '+j.slots+' records.':(r.status===503?'Database not set up in Cloudflare yet (D1 binding named DB is missing).':(r.status===401?'Rejected (401). Check the app token.':'Unexpected response ('+r.status+').'));render()})},function(){ui.gmMsg='Could not reach the proxy.';render()})}
+  else if(a==='dbShow'&&w){var box=document.getElementById('db_show');if(box)box.textContent='Henter …';dbReq('/db/lookup?vintage='+encodeURIComponent(dbVint(w))+'&name='+encodeURIComponent(w.name||'')+'&producer='+encodeURIComponent(w.producer||'')+(w.vmp?'&vmp='+encodeURIComponent(w.vmp):'')+(w.ean?'&ean='+encodeURIComponent(w.ean):'')).then(function(res){var b2=document.getElementById('db_show');if(b2)b2.innerHTML=dbShowHtml(res)},function(){var b2=document.getElementById('db_show');if(b2)b2.textContent='Kunne ikke nå databasen.'})}
   else if(a==='dbFillAll'){if(!dbOn()){toast('Slå på delt database først');return}dbFillAll()}
   else if(a==='dbFill'&&w){toast('Slår opp i felles database …');dbLookupWine(w,true).then(function(n){if(n){w.updated=Date.now();save()}renderSheet();toast(n?n+' felt fylt inn fra felles database':'Ingenting nytt i felles database')},function(){toast('Kunne ikke nå databasen')})}
   else if(a==='vmpFill'&&w){toast('Henter fra Vinmonopolet …');vmpLookup(w.vmp).then(function(r){if(r.state!=='found'||!r.meta){toast(r.state==='denied'?'Avvist. Sjekk token under Sikkerhetskopi.':'Fant ikke produktet hos Vinmonopolet');return}var n=applyVmpMeta(w,r.meta);if(n){w.updated=Date.now();save()}renderSheet();toast(n?n+' felt fylt inn fra Vinmonopolet':'Ingenting nytt å fylle inn')})}
