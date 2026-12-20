@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.20a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.21a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -182,7 +182,7 @@ function copy(text,btn){
 }
 
 /* ---------- visninger ---------- */
-var TABS=[['kjeller','Kjeller'],['rang','Rangering'],['middag','Middag'],['stat','Statistikk'],['logg','Drukket'],['import','Legg til'],['backup','Sikkerhetskopi']];
+var TABS=[['kjeller','Kjeller'],['rang','Rangering'],['middag','Middag'],['stat','Statistikk'],['logg','Drukket'],['import','Legg til'],['backup','Sikkerhetskopi'],['hjelp','Hjelp']];
 function render(skipSheet){
   var bottles=db.wines.reduce(function(a,w){return a+(+w.qty||0)},0);
   document.getElementById('summary').textContent=bottles+' flasker · '+db.wines.length+' viner';
@@ -190,9 +190,10 @@ function render(skipSheet){
   var b='';
   if(!ui.storageOk) b+='<div class="banner">Nettleseren lar ikke appen lagre data her. Det du legger inn forsvinner når siden lukkes. Ta sikkerhetskopi under «Sikkerhetskopi».</div>';
   if(db.wines.some(function(w){return w.example})) b+='<div class="banner"><span>Eksempelviner (merket «eksempel»). De er ikke dine.</span><button class="btn ghost small" data-act="rmEx">Fjern eksempler</button></div>';
+  if(ui.newVer&&ui.newVer>APPV)b+='<div class="banner" id="updb"><span>Ny versjon ('+esc(ui.newVer)+') er klar.</span><button class="btn small" data-act="updNow">Oppdater nå</button></div>';
   document.getElementById('banner').innerHTML=b;
   var v=document.getElementById('view');
-  v.innerHTML=({kjeller:vKjeller,drikk:vDrikk,rang:vRang,stat:vStat,telle:vTelle,middag:vMiddag,drikk:vKjeller,logg:vLogg,import:vLeggTil,poeng:vLeggTil,backup:vBackup})[ui.tab]();
+  v.innerHTML=({kjeller:vKjeller,drikk:vDrikk,rang:vRang,stat:vStat,telle:vTelle,middag:vMiddag,drikk:vKjeller,logg:vLogg,import:vLeggTil,poeng:vLeggTil,backup:vBackup,hjelp:vHjelp})[ui.tab]();
   if(!skipSheet)renderSheet();
   showSync();
 }
@@ -224,6 +225,7 @@ function filtered(){
     return true});
   var cmp={
     navn:function(a,b){return a.name.localeCompare(b.name,'nb')},
+    produsent:function(a,b){var x=String(a.producer||'').trim(),y=String(b.producer||'').trim();if(!x!==!y)return x?-1:1;return x.localeCompare(y,'nb')||String(a.name).localeCompare(String(b.name),'nb')||(num(b.vintage)||0)-(num(a.vintage)||0)},
     aargang:function(a,b){return (num(b.vintage)||0)-(num(a.vintage)||0)},
     vindu:function(a,b){return (num(a.to)||9999)-(num(b.to)||9999)},
     pris:function(a,b){return (num(b.price)||0)-(num(a.price)||0)},
@@ -254,7 +256,7 @@ function vKjeller(){
    '<div><label for="ffd">Passer til</label><select id="ffd"><option value="">Alle</option>'+allFoods().map(function(r){return '<option'+(ui.food===r?' selected':'')+'>'+esc(r)+'</option>'}).join('')+'</select></div>'+
    typeSel('ft',ui.type||'','Alle')+'<div><label for="fv">Flaskestørrelse</label><select id="fv"><option value="">Alle</option>'+uniqVals(function(w){return normVol(w.volume)}).sort(function(a,b){return parseFloat(a)-parseFloat(b)}).map(function(v){return '<option'+(ui.vol===v?' selected':'')+'>'+esc(v)+'</option>'}).join('')+'</select></div>'+
    '<div><label for="fcf">Bekreftet</label><select id="fcf">'+[['','Alle'],['no','Ubekreftede'],['yes','Bekreftede']].map(function(o){return '<option value="'+o[0]+'"'+((ui.conf||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
-   '<div><label for="fo">Sorter</label><select id="fo">'+[['navn','Navn'],['aargang','Årgang (nyest)'],['vindu','Drikkevindu (slutter først)'],['pris','Pris (høyest)'],['ext','Poeng (høyest)'],['sted','Lagringssted'],['nyest','Sist lagt til'],['region','Region'],['druer','Druetype'],['soethet','Søthet (tørrest først)'],['soethetned','Søthet (søtest først)'],['type','Type'],['volum','Flaskestørrelse (størst)'],['ubekreftet','Ubekreftede først'],['bekreftet','Bekreftede først']].map(function(o){return '<option value="'+o[0]+'"'+(ui.sort===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
+   '<div><label for="fo">Sorter</label><select id="fo">'+[['navn','Navn'],['produsent','Produsent'],['aargang','Årgang (nyest)'],['vindu','Drikkevindu (slutter først)'],['pris','Pris (høyest)'],['ext','Poeng (høyest)'],['sted','Lagringssted'],['nyest','Sist lagt til'],['region','Region'],['druer','Druetype'],['soethet','Søthet (tørrest først)'],['soethetned','Søthet (søtest først)'],['type','Type'],['volum','Flaskestørrelse (størst)'],['ubekreftet','Ubekreftede først'],['bekreftet','Bekreftede først']].map(function(o){return '<option value="'+o[0]+'"'+(ui.sort===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
    '<div style="display:flex;align-items:end;gap:10px;justify-content:space-between"><label class="chk"><input type="checkbox" id="fe"'+(ui.empty?' checked':'')+'> Vis tomme</label><span style="display:flex;gap:6px"><button class="btn ghost" data-tab="telle">Tell</button><button class="btn ghost" data-act="selmode">Velg flere</button><button class="btn" data-act="add">Ny vin</button></span></div></div>';
   (function(){var ws=db.wines.filter(function(w){return !w.example&&w.qty>0}),c=ws.filter(function(w){return w.checked}).length,fl=ws.reduce(function(a,w){return a+(+w.qty||0)},0),cf=ws.filter(function(w){return w.checked}).reduce(function(a,w){return a+(+w.qty||0)},0);h+='<div class="meta" style="margin:8px 0">Bekreftet: '+c+' av '+ws.length+' viner ('+cf+' av '+fl+' flasker)</div>'})();
   var nosite=db.wines.filter(function(w){return !w.example&&!w.site}).length;
@@ -491,27 +493,36 @@ function dbLookupWine(w,ovr){
   if(w.vmp)q+='&vmp='+encodeURIComponent(w.vmp);if(w.ean)q+='&ean='+encodeURIComponent(w.ean);
   return dbReq(q).then(function(res){return res&&res.found?dbApply(w,res,ovr):0});
 }
-var dbTimer=null,dbBusy=false;
+var dbTimer=null,dbBusy=false,dbAgain=false;
 function dbSoon(){if(!dbOn())return;clearTimeout(dbTimer);dbTimer=setTimeout(dbRun,(window.__dbDelay!=null?window.__dbDelay:3500))}
 function dbEditing(w){var s=ui.sheet;return !!(s&&s.id===w.id&&(s.mode==='edit'||s.mode==='log'))}
+function dbStateTxt(w){var sg=dbMap('vinkjeller.db.sig')[w.id],bd=dbMap('vinkjeller.db.bad')[w.id],it=dbItems(w),h=it.length?dbHash(JSON.stringify(it)):'';if(!it.length||sg===h)return 'sendt';if(bd&&bd===h)return 'kunne ikke sendes, se Sikkerhetskopi';return 'venter på å sendes'}
+function dbUpdState(){var el=document.getElementById('db_state');if(el&&ui.sheet&&ui.sheet.id){var w=byId(ui.sheet.id);if(w)el.textContent='('+dbStateTxt(w)+')'}}
+function dbFin(){dbBusy=false;if(dbAgain){dbAgain=false;dbSoon()}dbUpdState()}
 function dbRun(){
-  if(dbBusy||!dbOn())return;dbBusy=true;dbFlushCorr();
-  var looked=dbMap('vinkjeller.db.looked'),sigs=dbMap('vinkjeller.db.sig'),changed=0,fail=false;
+  if(!dbOn())return Promise.resolve();
+  if(dbBusy){dbAgain=true;return Promise.resolve()}
+  dbBusy=true;dbFlushCorr();
+  var looked=dbMap('vinkjeller.db.looked'),sigs=dbMap('vinkjeller.db.sig'),bad=dbMap('vinkjeller.db.bad'),changed=0,fail=false;
   if(gmLs('vinkjeller.db.base')!=='1'){db.wines.forEach(function(w){looked[w.id]=1});dbSetMap('vinkjeller.db.looked',looked);try{localStorage.setItem('vinkjeller.db.base','1')}catch(e){}}
   var todo=db.wines.filter(function(w){return dbIdent(w)&&!looked[w.id]&&!dbEditing(w)}).slice(0,12),chain=Promise.resolve();
-  todo.forEach(function(w){chain=chain.then(function(){if(fail)return;return dbLookupWine(w).then(function(n){looked[w.id]=1;if(n){w.updated=Date.now();changed+=n}dbStat('look',Date.now())},function(x){fail=true;dbStat('err','Oppslag feilet'+(x&&x.status?' ('+x.status+')':''));dbStat('errAt',Date.now())})})});
-  chain.then(function(){
+  todo.forEach(function(w){chain=chain.then(function(){if(fail)return;return dbLookupWine(w).then(function(n){looked[w.id]=1;if(n){w.updated=Date.now();changed+=n}dbStat('look',Date.now())},function(x){if(!x||!x.status)fail=true;else looked[w.id]=1;dbStat('err','Oppslag feilet'+(x&&x.status?' ('+x.status+')':''));dbStat('errAt',Date.now())})})});
+  return chain.then(function(){
     dbSetMap('vinkjeller.db.looked',looked);
     if(changed){save();var ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);if(!typing&&!(ui.sheet&&ui.sheet.mode==='edit')){render();if(ui.sheet&&ui.sheet.mode==='view')renderSheet()}toast('Fylte inn '+changed+' felt fra felles database')}
     if(fail)return;
     var pend=[],i;
-    db.wines.forEach(function(w){if(!dbIdent(w)||dbEditing(w))return;var it=dbItems(w);if(!it.length)return;var sg=dbHash(JSON.stringify(it));if(sigs[w.id]!==sg)pend.push({w:w,sg:sg,it:it})});
+    db.wines.forEach(function(w){if(!dbIdent(w)||dbEditing(w))return;var it=dbItems(w);if(!it.length)return;var sg=dbHash(JSON.stringify(it));if(sigs[w.id]!==sg&&bad[w.id]!==sg)pend.push({w:w,sg:sg,it:it})});
     var more=pend.length>40;pend=pend.slice(0,40);
     var batches=[],cur=null;pend.forEach(function(p){if(!cur||cur.items.length+p.it.length>10){cur={items:[],ps:[]};batches.push(cur)}cur.items=cur.items.concat(p.it);cur.ps.push(p)});
     var ch2=Promise.resolve();
-    batches.forEach(function(b){ch2=ch2.then(function(){if(fail)return;return dbReq('/db/contribute',{device:dbDev(),items:b.items}).then(function(){b.ps.forEach(function(p){sigs[p.w.id]=p.sg});dbSetMap('vinkjeller.db.sig',sigs);dbStat('up',Date.now());dbStat('err','')},function(x){fail=true;dbStat('err','Opplasting feilet'+(x&&x.status?' ('+x.status+')':''));dbStat('errAt',Date.now())})})});
+    batches.forEach(function(b){ch2=ch2.then(function(){if(fail)return;return dbReq('/db/contribute',{device:dbDev(),items:b.items}).then(function(){b.ps.forEach(function(p){sigs[p.w.id]=p.sg});dbSetMap('vinkjeller.db.sig',sigs);dbStat('up',Date.now());dbStat('err','')},function(x){
+      if(!x||!x.status){fail=true;dbStat('err','Opplasting feilet (ingen kontakt)');dbStat('errAt',Date.now());return}
+      var iso=Promise.resolve();
+      b.ps.forEach(function(p){iso=iso.then(function(){if(fail)return;return dbReq('/db/contribute',{device:dbDev(),items:p.it}).then(function(){sigs[p.w.id]=p.sg;dbSetMap('vinkjeller.db.sig',sigs);dbStat('up',Date.now())},function(y){if(!y||!y.status){fail=true;return}bad[p.w.id]=p.sg;dbSetMap('vinkjeller.db.bad',bad);dbStat('err','Kunne ikke sende «'+(p.w.name||'?')+'» ('+y.status+')');dbStat('errAt',Date.now())})})});
+      return iso})})});
     return ch2.then(function(){dbBusy=false;if(!fail&&(more||todo.length===12)){clearTimeout(dbTimer);dbTimer=setTimeout(dbRun,1200)}});
-  }).then(null,function(){dbBusy=false});
+  }).then(dbFin,dbFin);
 }
 function dbCorrQ(){try{return JSON.parse(localStorage.getItem('vinkjeller.db.corr')||'[]')||[]}catch(e){return []}}
 function dbSetCorrQ(q){try{localStorage.setItem('vinkjeller.db.corr',JSON.stringify(q))}catch(e){}}
@@ -531,17 +542,17 @@ function dbCorrections(old,w){
   return it;
 }
 function dbStat(k,v){var o=dbMap('vinkjeller.db.stat');o[k]=v;dbSetMap('vinkjeller.db.stat',o)}
-function dbPending(){var sigs=dbMap('vinkjeller.db.sig'),n=0;db.wines.forEach(function(w){if(!dbIdent(w))return;var it=dbItems(w);if(it.length&&sigs[w.id]!==dbHash(JSON.stringify(it)))n++});return n+dbCorrQ().reduce(function(a,x){return a+x.length},0)}
+function dbPending(){var sigs=dbMap('vinkjeller.db.sig'),bad=dbMap('vinkjeller.db.bad'),n=0;db.wines.forEach(function(w){if(!dbIdent(w))return;var it=dbItems(w);if(!it.length)return;var h=dbHash(JSON.stringify(it));if(sigs[w.id]!==h&&bad[w.id]!==h)n++});return n+dbCorrQ().reduce(function(a,x){return a+x.length},0)}
 function dbWhen(ms){if(!ms)return 'aldri';var d=new Date(+ms);return d.toLocaleDateString('nb-NO')+' '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})}
 function dbStatusHtml(){
   var st=dbMap('vinkjeller.db.stat'),p=dbPending();
-  return '<div class="meta" style="margin-top:8px;line-height:1.6">Siste opplasting: '+esc(dbWhen(st.up))+'<br>Siste oppslag: '+esc(dbWhen(st.look))+'<br>Venter på å sendes: '+p+(p?' (sendes automatisk)':'')+(st.err?'<br>Siste feil: '+esc(st.err)+' ('+esc(dbWhen(st.errAt))+')':'')+'</div>';
+  return '<div class="meta" style="margin-top:8px;line-height:1.6">Siste opplasting: '+esc(dbWhen(st.up))+'<br>Siste oppslag: '+esc(dbWhen(st.look))+'<br>Venter på å sendes: '+p+(p?' (sendes automatisk, eller trykk «Send nå» på en vin)':'')+(function(){var nb=Object.keys(dbMap('vinkjeller.db.bad')).length;return nb?'<br>Kunne ikke sendes: '+nb+' viner (prøves på nytt når de endres)':''})()+(st.err?'<br>Siste feil: '+esc(st.err)+' ('+esc(dbWhen(st.errAt))+')':'')+'</div>';
 }
 var DB_SRC={manual:'Rettet av bruker',vmp:'Vinmonopolet',dn:'DN',vivino:'Vivino',gm:'Grapeminds',other:'Annet'};
 function dbPanelHtml(w){
   if(!dbOn()||!dbIdent(w))return '';
-  var sg=dbMap('vinkjeller.db.sig')[w.id],it=dbItems(w),sent=!it.length||sg===dbHash(JSON.stringify(it));
-  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Felles database <span class="meta" style="font-weight:400">('+(sent?'sendt':'venter på å sendes')+')</span></summary><div style="margin-top:8px"><button class="btn ghost small" data-act="dbShow">Se hva databasen har</button><div id="db_show" class="meta" style="margin-top:8px"></div></div></details>';
+  var stt=dbStateTxt(w);
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Felles database <span id="db_state" class="meta" style="font-weight:400">('+stt+')</span></summary><div style="margin-top:8px"><div class="actions" style="margin:0"><button class="btn ghost small" data-act="dbNow">Send nå</button><button class="btn ghost small" data-act="dbShow">Se hva databasen har</button></div><div id="db_show" class="meta" style="margin-top:8px"></div></div></details>';
 }
 function dbAdm(){return gmLs('vinkjeller.db.admin')}
 function dbAdminReq(path,body){
@@ -758,6 +769,73 @@ function dnFinish(d){
 }
 function dnRender(){var sh=document.querySelector('.sheet'),y=sh?sh.scrollTop:0;renderSheet();var s2=document.querySelector('.sheet');if(s2)s2.scrollTop=y}
 function vBackup(){return vBackup0()+gmSettings()}
+function vHjelp(){
+  var sec=function(t,body,open){return '<details'+(open?' open':'')+' class="panel" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;font-size:16px">'+t+'</summary><div style="margin-top:8px;line-height:1.55">'+body+'</div></details>'};
+  var li=function(a){return '<ul style="margin:6px 0 6px 18px;padding:0">'+a.map(function(x){return '<li style="margin:4px 0">'+x+'</li>'}).join('')+'</ul>'};
+  return '<h2>Slik bruker du Vinkjelleren</h2>'+
+  '<p class="meta" style="font-size:15px;line-height:1.55">Vinkjelleren holder orden på vinene dine: hva du har, hvor det står, når det passer å drikke det, og hva du har drukket. Den virker på mobil, iPad og PC. Du trenger ikke logge inn. Alt du legger inn lagres på enheten din, og du kan sikkerhetskopiere og synkronisere med Dropbox.</p>'+
+  sec('Kom i gang på 2 minutter',li([
+    'Trykk <b>Legg til</b> øverst. Skriv inn et <b>varenummer</b> fra Vinmonopolet, så henter appen vinen for deg. Velg årgang og antall flasker, og trykk <b>Legg til</b>.',
+    'Eller trykk <b>Ny vin</b> i <b>Kjeller</b> og fyll inn selv. Du trenger bare navn og antall.',
+    'Se vinene dine i <b>Kjeller</b>. Trykk på en vin for å se alt om den.',
+    'Ta en <b>sikkerhetskopi</b> under <b>Sikkerhetskopi</b> når du har lagt inn noen viner.'
+  ]),true)+
+  sec('Fanene',li([
+    '<b>Kjeller</b>: alle vinene du har. Søk, filtrer og sorter.',
+    '<b>Rangering</b>: de best vurderte vinene, og hvilke viner som passer til maten du skal lage.',
+    '<b>Middag</b>: planlegg en middag og velg vin til.',
+    '<b>Statistikk</b>: oversikt over kjelleren din, for eksempel antall, land og verdi.',
+    '<b>Drukket</b>: alt du har drukket, med dato og poeng.',
+    '<b>Legg til</b>: legg inn viner med varenummer, kopiert tekst, kvitteringer og filer.',
+    '<b>Sikkerhetskopi</b>: kopi av alt, Dropbox og innstillinger.',
+    '<b>Hjelp</b>: denne siden.'
+  ]))+
+  sec('Legg inn viner på ulike måter',li([
+    '<b>Varenummer</b> (under <b>Legg til</b>): skriv nummeret fra Vinmonopolet. Har du vinen fra før, spør appen om årgang, siden samme nummer ofte har flere årganger.',
+    '<b>Kopiert tekst</b>: åpne vinen på Vinmonopolet, DN eller Vivino, kopier hele teksten, og lim den inn under <b>Legg til</b>. Appen finner poeng, drikkevindu, druer og «passer til» selv.',
+    '<b>Kvittering fra Vinmonopolet</b>: legg inn PDF-en fra e-posten under <b>Legg til → Filer og kvitteringer</b>. Alle flaskene legges i kjelleren. Du kan også bruke <b>Avstem mot kjelleren</b> for å krysse av det du har drukket.',
+    '<b>Vivino-liste og Excel</b>: kan også importeres under <b>Legg til</b>.',
+    '<b>Strekkode</b>: trykk <b>Skann</b> og ta bilde av strekkoden på flasken. Er vinen kjent, kan du drikke eller legge til en flaske med ett trykk.'
+  ]))+
+  sec('En vin i kjelleren',li([
+    'Trykk på en vin for å åpne den. Der ser du antall, lagringssted, priser, poeng, drikkevindu og alt appen vet om vinen.',
+    '<b>Rediger</b> endrer alt. Du kan ha flasker på flere steder, for eksempel «Kjeller» og «Bod».',
+    'Fargen på drikkevinduet viser om vinen er <b>klar til å drikke</b>, bør <b>vente</b> eller er <b>over toppen</b>.',
+    '<b>Flytt flasker</b> flytter noen av flaskene til et annet sted, og <b>Bytt årgang</b> flytter flasker til en annen årgang av samme vin.',
+    '<b>Bekreft at jeg har denne</b> merker at du har sett etter og vet at vinen står der.',
+    'Drikker du en flaske: fyll inn dato og poeng under <b>Registrer drukket</b>. Vinen havner i <b>Drukket</b>, og antallet går ned.'
+  ]))+
+  sec('Ekstra informasjon om vinene',li([
+    'Seksjonene <b>Fra Vinmonopolet</b>, <b>Fra DN</b>, <b>Fra Vivino</b> og <b>Fra Grapeminds</b> viser tekst og vurderinger fra hver kilde. Vinmonopolet og DN har høyest prioritet.',
+    '<b>Oppdater fra Vinmonopolet</b> fyller inn tomme felt fra produktsiden hvis vinen har varenummer.',
+    '<b>Grapeminds</b> kan foreslå druer, region, beskrivelse, smaksnotater og drikkevindu. Du velger selv hva som skal legges til. Teksten er laget av KI og bør brukes med litt skepsis.',
+    'Appen overskriver aldri det du har skrevet selv. Den fyller bare inn felt som er tomme.'
+  ]))+
+  sec('Telle kjelleren og orden',li([
+    'Under <b>Telle kjelleren</b> (via Kjeller) går du gjennom et lagringssted og kontrollerer antallet. Rydd opp og se at tallene stemmer.',
+    'Bruk filtre i <b>Kjeller</b> for å finne viner etter land, region, druer, søthet, hva de passer til, eller hvor de står.',
+    'Viner som er <b>utgått</b> hos Vinmonopolet står merket i tekstene fra Vinmonopolet.'
+  ]))+
+  sec('Sikkerhetskopi og flere enheter',li([
+    'Under <b>Sikkerhetskopi</b> kan du lage en kopi av alt og gjenopprette den senere. Gjør det av og til, for dataene ligger bare på enheten din.',
+    'Vil du bruke samme kjeller på mobil, iPad og PC, kobler du til <b>Dropbox</b> samme sted. Følg oppskriften på siden. Dropbox-nøkkelen din lagres bare på enheten.',
+    'Hver enhet kan ha egen innstilling for lagringssted og filtre.'
+  ]))+
+  sec('Felles database for noen få brukere',li([
+    'Har du fått en <b>oppsettlenke</b>, åpner du den én gang, så er du koblet til. Du trenger ingen innlogging.',
+    'Appen slår da opp i en felles database når du legger til en vin, og fyller inn det andre allerede har lagt inn: land, druer, smak, vurderinger og mer. Det du legger inn selv deles tilbake.',
+    '<b>Aldri delt:</b> antall flasker, hvor de står, hva du betalte, notatene dine og dine egne poeng.',
+    'Retter du en feil under <b>Rediger</b>, kan du velge å oppdatere den felles databasen. Rettelsen vises hos de andre når de trykker <b>Oppdater fra felles database</b>.',
+    'Under <b>Sikkerhetskopi</b> ser du om opplastingen virker, og om noe venter på å sendes. Du kan også slå den felles databasen av.'
+  ]))+
+  sec('Vanlige spørsmål',li([
+    '<b>Hvor lagres dataene mine?</b> På enheten din, i nettleseren. Bruker du Dropbox, ligger en kopi der også.',
+    '<b>Mistet jeg alt hvis jeg tømmer nettleseren?</b> Ja, hvis du ikke har sikkerhetskopi eller Dropbox. Ta sikkerhetskopi jevnlig.',
+    '<b>Må jeg lage bruker?</b> Nei. Appen har ingen brukere eller passord.',
+    '<b>Kan andre se kjelleren min?</b> Nei. Bare det som deles i den felles databasen (se over) kan andre se, og aldri antall, sted, pris eller notater.',
+    '<b>Feil data fra Vinmonopolet, DN eller Vivino?</b> Rediger vinen, og la «Oppdater felles database» stå på, så rettes det også hos de andre.'
+  ]));
+}
 function vBackup0(){
   return vDbx()+'<h2>Sikkerhetskopi</h2><p class="meta">Lag en kopi jevnlig, også når Dropbox-synk er på. Du kan laste ned en fil eller kopiere teksten.</p>'+
    '<label class="chk" style="margin:8px 0"><input type="checkbox" id="withPhotos" checked> Ta med etikettbilder (gir mye lengre tekst)</label>'+
@@ -907,6 +985,8 @@ document.addEventListener('click',function(e){
   else if(a==='gmApply'&&w){gmApply(w)}
   else if(a==='gmBack'&&w){ui.gm=null;ui.sheet={mode:'view',id:w.id};renderSheet()}
   else if(a==='gmDbTest'){if(!gmKey()){ui.gmMsg='No proxy address saved.';render();return}ui.gmMsg='Testing database …';render();fetch(gmProxy()+'/db/status',{headers:{'X-App-Token':gmLs('vinkjeller.gm.token')}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){ui.gmMsg=r.ok&&j.ok?'Shared database OK: '+j.wines+' wines, '+j.slots+' records.':(r.status===503?'Database not set up in Cloudflare yet (D1 binding named DB is missing).':(r.status===401?'Rejected (401). Check the app token.':'Unexpected response ('+r.status+').'));render()})},function(){ui.gmMsg='Could not reach the proxy.';render()})}
+  else if(a==='updNow'){location.replace(location.pathname+'?v='+encodeURIComponent(ui.newVer||'x')+'&t='+Date.now()+location.hash)}
+  else if(a==='dbNow'&&w){clearTimeout(dbTimer);toast('Sender …');dbRun().then(function(){var st=dbMap('vinkjeller.db.stat');dbUpdState();toast(dbStateTxt(w)==='sendt'?'Sendt til felles database':'Ikke sendt'+(st.err?': '+st.err:''))})}
   else if(a==='dbShow'&&w){dbShowRun(w)}
   else if(a==='admHide'&&w){dbAdminReq('/db/hide',{key:ui.dbKey,vintage:t.dataset.v,source:t.dataset.s,hidden:+t.dataset.h}).then(function(){toast(+t.dataset.h?'Skjult':'Gjenopprettet');dbShowRun(w)},function(){toast('Kunne ikke endre. Sjekk admin-token.')})}
   else if(a==='admHist'&&w){var hb=document.getElementById('db_hist');if(hb)hb.textContent='Henter …';dbAdminReq('/db/history?key='+encodeURIComponent(ui.dbKey)).then(function(r){var h2=document.getElementById('db_hist');if(!h2)return;h2.innerHTML=(r.rows||[]).map(function(x){var keys=Object.keys(x.data||{});return '<div style="margin-top:6px">'+esc(dbWhen(x.ts))+' · '+esc(x.action)+' · '+esc(DB_SRC[x.source]||x.source)+(x.vintage?' '+esc(x.vintage):'')+' · '+esc(x.device||'')+' <button class="btn ghost small" data-act="admRoll" data-id="'+x.id+'">Rull tilbake til denne</button><br>'+esc(keys.slice(0,8).join(', '))+'</div>'}).join('')||'Ingen historikk.'},function(){var h2=document.getElementById('db_hist');if(h2)h2.textContent='Kunne ikke hente historikk.'})}
@@ -2597,6 +2677,7 @@ function vLogg(){
     dato:dt,
     eldst:function(a,b){var x=dk(a),y=dk(b);if(!x!==!y)return x?-1:1;return (x+a.e.id).localeCompare(y+b.e.id)},
     navn:function(a,b){return nm(a,b)||dt(a,b)},
+    produsent:function(a,b){var x=String(a.f.producer||'').trim(),y=String(b.f.producer||'').trim();if(!x!==!y)return x?-1:1;return x.localeCompare(y,'nb')||nm(a,b)||dt(a,b)},
     poeng:function(a,b){return (b.pts==null?-1:b.pts)-(a.pts==null?-1:a.pts)||dt(a,b)},
     poenglav:function(a,b){return (a.pts==null?1e9:a.pts)-(b.pts==null?1e9:b.pts)||dt(a,b)},
     aargang:function(a,b){return (+b.i.vintage||0)-(+a.i.vintage||0)||nm(a,b)},
@@ -2613,7 +2694,7 @@ function vLogg(){
   var grapes=Array.from(new Set([].concat.apply([],all.map(function(x){return grapesOf(x.f)})))).sort(function(a,b){return a.localeCompare(b,'nb')});
   var foods=Array.from(new Set([].concat.apply([],all.map(function(x){return normFood(x.f.food||[])})))).sort(function(a,b){return a.localeCompare(b,'nb')});
   var sel=function(id,label,list,cur,allTxt){return '<div><label for="'+id+'">'+label+'</label><select id="'+id+'">'+opts(list,cur,allTxt||'Alle')+'</select></div>'};
-  var SO=[['dato','Dato (nyest)'],['eldst','Dato (eldst)'],['navn','Navn'],['poeng','Poeng (høyest)'],['poenglav','Poeng (lavest)'],['aargang','Årgang (nyest)'],['pris','Pris (høyest)'],['region','Region'],['type','Type'],['druer','Druetype'],['soethet','Søthet (tørrest først)'],['soethetned','Søthet (søtest først)']];
+  var SO=[['dato','Dato (nyest)'],['eldst','Dato (eldst)'],['navn','Navn'],['produsent','Produsent'],['poeng','Poeng (høyest)'],['poenglav','Poeng (lavest)'],['aargang','Årgang (nyest)'],['pris','Pris (høyest)'],['region','Region'],['type','Type'],['druer','Druetype'],['soethet','Søthet (tørrest først)'],['soethetned','Søthet (søtest først)']];
   var h='<h2>Drukket</h2><p class="meta">Her lagres vinene du har drukket, med dato, poeng og notater. De vises ikke i kjelleren, men blir liggende her så du kan se tilbake. '+all.length+' totalt, '+thisYear+' i '+YEAR+'.</p>'+
    '<div class="tools"><div class="full" style="display:flex;gap:8px"><input id="lg_q" type="search" placeholder="Søk i navn, produsent, region, druer, sted, notat" value="'+esc(L.q||'')+'" aria-label="Søk"><label class="btn ghost" style="margin:0;display:inline-flex;align-items:center;cursor:pointer;font-size:15px;color:var(--fg)">Skann<input id="g_scan" type="file" accept="image/*" capture="environment" hidden></label></div>'+
    sel('lg_y','År',years,L.y,'Alle år')+sel('lg_c','Land',pick(function(f){return f.country}),L.country)+sel('lg_r','Region',pick(regTop),L.reg)+
@@ -2719,6 +2800,23 @@ function scanFind(file){
 }
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.sheet){ui.sheet=null;renderSheet()}});
 
+var APPV=(function(){var e=document.querySelector('.ver');return e?e.textContent.trim():''})(),verLast=0;
+function showUpdBanner(){render(true)}
+function verCheck(){
+  if(!APPV||!/^https?:$/.test(location.protocol)||Date.now()-verLast<60000)return;verLast=Date.now();
+  fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+    var m=/class="ver"[^>]*>(v[\d.]+[a-z]?)</.exec(t||'');if(!m||m[1]<=APPV)return;
+    var latest=m[1],key='vinkjeller.upd.'+latest,tries=0;try{tries=+(sessionStorage.getItem(key)||0)}catch(e){}
+    var ae=document.activeElement,busy=ui.sheet||(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+    ui.newVer=latest;
+    if(tries>=1||busy){showUpdBanner();return}
+    try{sessionStorage.setItem(key,'1')}catch(e){}
+    location.replace(location.pathname+'?v='+encodeURIComponent(latest)+location.hash);
+  },function(){});
+}
+try{if(/[?&](v|c)=/.test(location.search))history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')verCheck()});
+setInterval(verCheck,30*60*1000);setTimeout(verCheck,1500);
 load(); render(); initSync(); dbSoon(); window.addEventListener('online',dbSoon);
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
 })();
