@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -183,17 +183,19 @@ function copy(text,btn){
 
 /* ---------- visninger ---------- */
 var TABS=[['kjeller','Kjeller'],['rang','Rangering'],['middag','Middag'],['stat','Statistikk'],['logg','Drukket'],['import','Legg til'],['backup','Sikkerhetskopi'],['hjelp','Hjelp']];
+function tabsNow(){var t=TABS.slice();if(gmLs('vinkjeller.db.admin')&&gmLs('vinkjeller.gm.proxy'))t.splice(t.length-1,0,['admin','Admin']);return t}
 function render(skipSheet){
   var bottles=db.wines.reduce(function(a,w){return a+(+w.qty||0)},0);
   document.getElementById('summary').textContent=bottles+' flasker · '+db.wines.length+' viner';
-  document.getElementById('tabs').innerHTML=TABS.map(function(t){return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(ui.tab===t[0])+'">'+t[1]+'</button>'}).join('');
+  if(ui.tab==='admin'&&!(gmLs('vinkjeller.db.admin')&&gmLs('vinkjeller.gm.proxy')))ui.tab='backup';
+  document.getElementById('tabs').innerHTML=tabsNow().map(function(t){return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(ui.tab===t[0])+'">'+t[1]+'</button>'}).join('');
   var b='';
   if(!ui.storageOk) b+='<div class="banner">Nettleseren lar ikke appen lagre data her. Det du legger inn forsvinner når siden lukkes. Ta sikkerhetskopi under «Sikkerhetskopi».</div>';
   if(db.wines.some(function(w){return w.example})) b+='<div class="banner"><span>Eksempelviner (merket «eksempel»). De er ikke dine.</span><button class="btn ghost small" data-act="rmEx">Fjern eksempler</button></div>';
   if(ui.newVer&&ui.newVer>APPV)b+='<div class="banner" id="updb"><span>Ny versjon ('+esc(ui.newVer)+') er klar.</span><button class="btn small" data-act="updNow">Oppdater nå</button></div>';
   document.getElementById('banner').innerHTML=b;
   var v=document.getElementById('view');
-  v.innerHTML=({kjeller:vKjeller,drikk:vDrikk,rang:vRang,stat:vStat,telle:vTelle,middag:vMiddag,drikk:vKjeller,logg:vLogg,import:vLeggTil,poeng:vLeggTil,backup:vBackup,hjelp:vHjelp})[ui.tab]();
+  v.innerHTML=({kjeller:vKjeller,drikk:vDrikk,rang:vRang,stat:vStat,telle:vTelle,middag:vMiddag,drikk:vKjeller,logg:vLogg,import:vLeggTil,poeng:vLeggTil,backup:vBackup,admin:vAdmin,hjelp:vHjelp})[ui.tab]();
   if(!skipSheet)renderSheet();
   showSync();
 }
@@ -566,6 +568,86 @@ function dbPanelHtml(w){
   return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Felles database <span id="db_state" class="meta" style="font-weight:400">('+stt+')</span></summary><div style="margin-top:8px"><div class="actions" style="margin:0"><button class="btn ghost small" data-act="dbNow">Send nå</button><button class="btn ghost small" data-act="dbShow">Se hva databasen har</button></div><div id="db_show" class="meta" style="margin-top:8px"></div></div></details>';
 }
 function dbAdm(){return gmLs('vinkjeller.db.admin')}
+/* ---------- admin: legg til informasjon i felles database ---------- */
+function admSlot(src){return /^dn\b|dagens/i.test(src||'')?'dn':/^vivino/i.test(src||'')?'vivino':/^vinmonopolet/i.test(src||'')?'vmp':'other'}
+function admItems(id,src,o){
+  var base={vmp:id.vmp||'',ean:id.ean||'',name:id.name||'',producer:id.producer||'',vintage:id.vintage||''},it=[],sl=o.slot||admSlot(src),core={};
+  ['producer','country','region','grape','type','volume','abv','sugar','acid','importer'].forEach(function(k){if(o[k])core[k]=o[k]});
+  if(o.food&&o.food.length)core.food=normFood(o.food);
+  if(o.vinfo&&Object.keys(o.vinfo).length)core.vinfo=o.vinfo;
+  if(Object.keys(core).length)it.push(Object.assign({},base,{level:'product',source:sl,data:core}));
+  if(base.name&&(o.slot==='manual'||!core.name)){var ni={name:base.name};if(base.producer)ni.producer=base.producer;it.push(Object.assign({},base,{level:'product',source:'other',data:ni}))}
+  var vd={};if(o.rating)vd.ratings=[o.rating];if(o.from)vd.from=String(o.from);if(o.to)vd.to=String(o.to);
+  if(base.vintage&&Object.keys(vd).length)it.push(Object.assign({},base,{level:'vintage',source:sl,data:vd}));
+  return it;
+}
+function admF(id){var A=ui.adm||{};return (A.f&&A.f[id])||''}
+function admRead(){
+  var A=ui.adm=ui.adm||{f:{}};A.f=A.f||{};
+  Array.prototype.forEach.call(document.querySelectorAll('#view [id^="ad_"]'),function(e){if(e.type==='checkbox')return;A.f[e.id]=e.value});
+  if(A.props)A.props.forEach(function(x,i){var c=document.getElementById('ad_pk'+i);if(c)x.on=c.checked});
+  return A;
+}
+function admId(){
+  var d=function(s){return String(s||'').replace(/\D/g,'')};
+  return {vmp:d(admF('ad_vmp')),ean:d(admF('ad_ean')),name:admF('ad_name').trim(),producer:admF('ad_prod').trim(),vintage:admF('ad_vint').trim()};
+}
+function admIdOk(id){return !!(id.vmp||id.ean||normS(id.producer+' '+id.name).length>=4)}
+function admPropItems(p,src,defV,sid){
+  var m=p.meta||{},srcL=m.src||src,title=String(p.line||''),sv=splitVintage(title),name=String(m.name||sv.name||'').trim(),vint=String(m.vintage||sv.vintage||defV||'').trim();
+  if(m.producer&&name.toLowerCase().indexOf(String(m.producer).toLowerCase())===0&&name.length>m.producer.length+2)name=name.slice(m.producer.length).replace(/^[\s,\-\u2013]+/,'');
+  var id=sid?{vmp:sid.vmp,ean:sid.ean,name:sid.name||name,producer:sid.producer||m.producer||'',vintage:sid.vintage||vint}:{vmp:m.vmp||'',ean:'',name:name,producer:m.producer||'',vintage:vint};
+  var o={};['producer','country','region','grape','type','volume','abv','sugar','acid','importer','food','vinfo','from','to'].forEach(function(k){if(m[k])o[k]=m[k]});
+  var sc=p.score;if(typeof sc==='number'&&!isNaN(sc)&&!/^vinmonopolet/i.test(srcL)){o.rating={src:srcL,score:sc,max:p.max||100,date:m.date||today()};if(m.note)o.rating.note=m.note;if(m.reviewer)o.rating.reviewer=m.reviewer}
+  return {id:id,src:srcL,items:admItems(id,srcL,o),hasRating:!!o.rating};
+}
+function admSend(items,okMsg){
+  var A=ui.adm;if(!items.length){A.msg='Ingenting å sende. Sjekk at vinen har navn, varenummer eller strekkode, og årgang for vurderinger.';render();return}
+  var chunks=[];for(var i=0;i<items.length;i+=40)chunks.push(items.slice(i,i+40));
+  var saved=0,skipped=0,ch=Promise.resolve();
+  A.msg='Sender …';render();
+  chunks.forEach(function(c){ch=ch.then(function(){return dbAdminReq('/db/admin-put',{items:c}).then(function(r){saved+=r.saved||0;skipped+=r.skipped||0})})});
+  ch.then(function(){A.msg=okMsg+' ('+saved+' lagret'+(skipped?', '+skipped+' uendret/hoppet over':'')+').';A.props=null;render();admShow()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke sende til databasen.';render()});
+}
+function admShow(){
+  var A=ui.adm=ui.adm||{f:{}},id=admId();
+  if(!admIdOk(id)){A.show='';return}
+  var q='/db/lookup?admin=1&vintage='+encodeURIComponent(id.vintage)+'&name='+encodeURIComponent(id.name)+'&producer='+encodeURIComponent(id.producer)+(id.vmp?'&vmp='+encodeURIComponent(id.vmp):'')+(id.ean?'&ean='+encodeURIComponent(id.ean):'');
+  dbAdminReq(q).then(function(res){ui.dbKey=res&&res.key||'';A.show=dbShowHtml(res);if(ui.tab==='admin'){var b=document.getElementById('ad_show');if(b)b.innerHTML=A.show}},function(){A.show='Kunne ikke nå databasen.';var b=document.getElementById('ad_show');if(b)b.textContent=A.show});
+}
+function admAfter(w){if(w)dbShowRun(w);else admShow()}
+function vAdmin(){
+  var A=ui.adm=ui.adm||{f:{},res:null,sel:null,msg:'',props:null,show:''};A.f=A.f||{};
+  if(!gmKey()||!dbAdm())return '<div class="panel">Lagre proxy-adresse og admin-token under Sikkerhetskopi først.</div>';
+  var h='<div class="panel"><h2 style="font-size:15px">Admin: felles database</h2><div class="meta">Bare synlig på enheter med admin-token. Her legger du informasjon til viner i den felles databasen, også viner du ikke eier selv. Det du legger inn dukker opp hos alle som har vinen, og kan rulles tilbake.</div>'+
+   '<div class="grid2" style="margin-top:8px"><div class="full"><label for="ad_q">Søk (navn, produsent, varenummer eller strekkode)</label><input id="ad_q" value="'+esc(admF('ad_q'))+'" autocomplete="off"></div></div>'+
+   '<div class="actions"><button class="btn small" data-act="admSearch">Søk</button><button class="btn ghost small" data-act="admNew">Ny vin</button></div>';
+  if(A.res)h+=A.res.length?A.res.map(function(r,i){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line,#ddd)"><span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(r.name||'(uten navn)')+'</b> <span class="meta">'+esc([r.producer,r.vmp?'nr '+r.vmp:'',r.vintages.length?'årganger: '+r.vintages.join(', '):''].filter(Boolean).join(' · '))+(r.allHidden?' · skjult':'')+'</span></span><button class="btn ghost small" data-act="admPick" data-i="'+i+'">Velg</button></div>'}).join(''):'<div class="meta" style="margin-top:8px">Ingen treff.</div>';
+  h+='</div>';
+  if(A.msg)h+='<div class="panel" role="status"><div class="meta">'+esc(A.msg)+'</div></div>';
+  if(A.sel){
+    h+='<div class="panel"><h2 style="font-size:15px">Valgt vin</h2><div class="grid2">'+
+      field('ad_name','Navn',admF('ad_name'))+field('ad_prod','Produsent',admF('ad_prod'))+field('ad_vmp','Varenummer',admF('ad_vmp'),'text',{attr:'inputmode="numeric"'})+field('ad_ean','Strekkode',admF('ad_ean'),'text',{attr:'inputmode="numeric"'})+field('ad_vint','Årgang (NV for uten årgang)',admF('ad_vint'),'text',{attr:'inputmode="numeric"'})+
+      '</div><div class="actions"><button class="btn ghost small" data-act="admShow">Vis hva databasen har</button></div><div class="meta" id="ad_show" style="margin-top:6px">'+(A.show||'')+'</div></div>'+
+      '<div class="panel"><h2 style="font-size:15px">Legg til vurdering</h2><div class="grid2"><div><label for="ad_rsrc">Kilde</label>'+srcSel('ad_rsrc',admF('ad_rsrc')||'DN').replace('<option>Vinmonopolet</option>','')+'</div>'+field('ad_score','Poeng',admF('ad_score'),'text',{attr:'inputmode="decimal"'})+
+      '<div><label for="ad_rmax">Skala</label><select id="ad_rmax">'+['100','20','6','5'].map(function(x){return '<option'+(admF('ad_rmax')===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></div>'+field('ad_rurl','Lenke (valgfri)',admF('ad_rurl'),'url')+field('ad_rnote','Notat (valgfri)',admF('ad_rnote'),'text',{full:true})+'</div>'+
+      '<div class="actions"><button class="btn small" data-act="admRate">Legg til vurdering</button></div></div>'+
+      '<div class="panel"><h2 style="font-size:15px">Faktafelt (lagres som admin-rettelse)</h2><div class="meta">Bare utfylte felt sendes. Drikkevindu krever årgang.</div><div class="grid2">'+
+      field('ad_country','Land',admF('ad_country'))+field('ad_region','Region',admF('ad_region'))+field('ad_grape','Druer',admF('ad_grape'),'text',{full:true})+
+      '<div><label for="ad_type">Type</label><select id="ad_type"><option value=""></option>'+TYPES.map(function(x){return '<option'+(admF('ad_type')===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></div>'+
+      field('ad_food','Passer til (kommaseparert)',admF('ad_food'))+field('ad_from','Drikkevindu fra',admF('ad_from'),'text',{attr:'inputmode="numeric"'})+field('ad_to','til',admF('ad_to'),'text',{attr:'inputmode="numeric"'})+'</div>'+
+      '<div class="actions"><button class="btn small" data-act="admFacts">Lagre faktafelt</button></div></div>';
+  }
+  h+='<div class="panel"><h2 style="font-size:15px">Lim inn tekst (én eller flere viner)</h2><div class="meta">Lim inn tekst fra DN, Vivino eller Vinmonopolet, også en hel DN-artikkel med flere viner. Hver vin identifiseres fra teksten (varenummer eller navn). Er én vin valgt over og teksten bare inneholder én vin, brukes den valgte.</div>'+
+   '<div class="grid2"><div><label for="ad_psrc">Kilde</label>'+srcSel('ad_psrc',admF('ad_psrc')||'DN')+'</div>'+field('ad_pvint','Årgang hvis den ikke står i teksten',admF('ad_pvint'),'text',{attr:'inputmode="numeric"'})+
+   '<div class="full"><label for="ad_paste">Tekst</label><textarea id="ad_paste" style="min-height:120px">'+esc(admF('ad_paste'))+'</textarea></div></div><div class="actions"><button class="btn small" data-act="admParse">Les tekst</button></div>';
+  if(A.props){
+    var sid=(A.props.length===1&&A.sel&&admIdOk(admId()))?admId():null;
+    h+=A.props.length?A.props.map(function(x,i){var r=admPropItems(x.p,admF('ad_psrc')||'DN',admF('ad_pvint'),sid),id=r.id,bad=!admIdOk(id)||(r.hasRating&&!id.vintage);
+      return '<label class="chk" style="margin:8px 0;align-items:flex-start"><input type="checkbox" id="ad_pk'+i+'"'+(x.on&&!bad?' checked':'')+(bad?' disabled':'')+'> <span><b>'+esc(id.name||id.vmp||'?')+'</b> '+esc(id.vintage||'')+' <span class="meta">'+esc([id.producer,id.vmp?'nr '+id.vmp:'',x.p.score!=null?x.p.score+'/'+(x.p.max||100):'',sid?'(bruker valgt vin)':''].filter(Boolean).join(' · '))+(bad?' · mangler '+(!admIdOk(id)?'identifikasjon':'årgang')+', fyll ut årgang over':'')+'</span></span></label>'}).join('')+'<div class="actions"><button class="btn small" data-act="admSendProps">Send valgte til databasen</button></div>':'<div class="meta" style="margin-top:8px">Fant ingenting å lese i teksten.</div>';
+  }
+  return h+'</div>';
+}
 function dbAdminReq(path,body){
   var o={headers:{'X-App-Token':gmLs('vinkjeller.gm.token'),'X-Admin-Token':dbAdm(),'Accept':'application/json'}};
   if(body){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
@@ -982,6 +1064,28 @@ document.addEventListener('click',function(e){
   else if(a==='prAdd'){addProps()}
   else if(a==='addRating'&&w){addRating(w)}
   else if(a==='ratPaste'&&w){pasteRating(w)}
+  else if(a==='admSearch'){var A=admRead(),q=admF('ad_q');if(!q){toast('Skriv et søkeord');return}A.msg='Søker …';render();dbAdminReq('/db/admin-list?q='+encodeURIComponent(q)).then(function(r){A.res=r.rows||[];A.msg='';render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke søke.';render()})}
+  else if(a==='admNew'){var A=admRead();A.sel={key:''};['ad_name','ad_prod','ad_vmp','ad_ean','ad_vint'].forEach(function(k){A.f[k]=''});A.show='';A.res=null;A.msg='';render()}
+  else if(a==='admPick'){var A=admRead(),r=A.res&&A.res[+t.dataset.i];if(!r)return;A.sel=r;A.f.ad_name=r.name;A.f.ad_prod=r.producer;A.f.ad_vmp=r.vmp;A.f.ad_ean=r.ean;A.f.ad_vint=r.vintages.length?r.vintages[r.vintages.length-1]:'';A.show='Henter …';A.msg='';render();admShow()}
+  else if(a==='admShow'){admRead();var bx=document.getElementById('ad_show');if(bx)bx.textContent='Henter …';admShow()}
+  else if(a==='admRate'){var A=admRead(),id=admId(),sc=parseFloat(String(admF('ad_score')).replace(',','.'));
+    if(!admIdOk(id)){toast('Vinen trenger navn, varenummer eller strekkode');return}
+    if(!id.vintage){toast('Skriv årgang (eller NV)');return}
+    if(isNaN(sc)){toast('Skriv poeng');return}
+    var rs=admF('ad_rsrc')||'DN',rt={src:rs,score:sc,max:parseFloat(admF('ad_rmax'))||100,date:today()};if(admF('ad_rurl'))rt.url=admF('ad_rurl');if(admF('ad_rnote'))rt.note=admF('ad_rnote');
+    admSend(admItems(id,rs,{rating:rt}),'Vurdering lagt til')}
+  else if(a==='admFacts'){var A=admRead(),id=admId();
+    if(!admIdOk(id)){toast('Vinen trenger navn, varenummer eller strekkode');return}
+    var o={slot:'manual',country:admF('ad_country'),region:admF('ad_region'),grape:admF('ad_grape'),type:admF('ad_type'),from:admF('ad_from'),to:admF('ad_to')};
+    if(admF('ad_food'))o.food=admF('ad_food').split(',').map(function(x){return x.trim()}).filter(Boolean);
+    if((o.from||o.to)&&!id.vintage){toast('Drikkevindu krever årgang');return}
+    admSend(admItems(id,'',o),'Faktafelt lagret')}
+  else if(a==='admParse'){var A=admRead(),tx=admF('ad_paste');if(!tx.trim()){toast('Lim inn teksten først');return}
+    var ps=[];try{ps=buildProps(tx,100)}catch(x){ps=[]}
+    A.props=ps.map(function(p){return {p:p,on:true}});A.msg='';render()}
+  else if(a==='admSendProps'){var A=admRead(),sid=(A.props.length===1&&A.sel&&admIdOk(admId()))?admId():null,items=[];
+    A.props.forEach(function(x){if(!x.on)return;var r=admPropItems(x.p,admF('ad_psrc')||'DN',admF('ad_pvint'),sid);if(!admIdOk(r.id)||(r.hasRating&&!r.id.vintage))return;items=items.concat(r.items)});
+    admSend(items,'Fra tekst')}
   else if(a==='delRating'&&w){(w.ratings||[]).splice(+t.dataset.i,1);save();render()}
   else if(a==='guessTypes'){var gn=0;db.wines.forEach(function(x){if(!x.type&&!x.example){var g=inferType(x);if(g){x.type=g;gn++}}});save();render();toast(gn+' viner fikk type. Resten må du velge selv.')}
   else if(a==='fromText'){ui.sheet=null;ui.tab='import';render();var pt=document.getElementById('pr_text');if(pt)pt.focus()}
@@ -999,9 +1103,9 @@ document.addEventListener('click',function(e){
   else if(a==='updNow'){location.replace(location.pathname+'?v='+encodeURIComponent(ui.newVer||'x')+'&t='+Date.now()+location.hash)}
   else if(a==='dbNow'&&w){clearTimeout(dbTimer);toast('Sender …');dbRun().then(function(){var st=dbMap('vinkjeller.db.stat');dbUpdState();toast(dbStateTxt(w)==='sendt'?'Sendt til felles database':'Ikke sendt'+(st.err?': '+st.err:''))})}
   else if(a==='dbShow'&&w){dbShowRun(w)}
-  else if(a==='admHide'&&w){dbAdminReq('/db/hide',{key:ui.dbKey,vintage:t.dataset.v,source:t.dataset.s,hidden:+t.dataset.h}).then(function(){toast(+t.dataset.h?'Skjult':'Gjenopprettet');dbShowRun(w)},function(){toast('Kunne ikke endre. Sjekk admin-token.')})}
-  else if(a==='admHist'&&w){var hb=document.getElementById('db_hist');if(hb)hb.textContent='Henter …';dbAdminReq('/db/history?key='+encodeURIComponent(ui.dbKey)).then(function(r){var h2=document.getElementById('db_hist');if(!h2)return;h2.innerHTML=(r.rows||[]).map(function(x){var keys=Object.keys(x.data||{});return '<div style="margin-top:6px">'+esc(dbWhen(x.ts))+' · '+esc(x.action)+' · '+esc(DB_SRC[x.source]||x.source)+(x.vintage?' '+esc(x.vintage):'')+' · '+esc(x.device||'')+' <button class="btn ghost small" data-act="admRoll" data-id="'+x.id+'">Rull tilbake til denne</button><br>'+esc(keys.slice(0,8).join(', '))+'</div>'}).join('')||'Ingen historikk.'},function(){var h2=document.getElementById('db_hist');if(h2)h2.textContent='Kunne ikke hente historikk.'})}
-  else if(a==='admRoll'&&w){if(!confirm('Rulle tilbake denne posten til den valgte versjonen?'))return;dbAdminReq('/db/rollback',{historyId:+t.dataset.id}).then(function(){toast('Rullet tilbake');dbShowRun(w)},function(){toast('Kunne ikke rulle tilbake')})}
+  else if(a==='admHide'){dbAdminReq('/db/hide',{key:ui.dbKey,vintage:t.dataset.v,source:t.dataset.s,hidden:+t.dataset.h}).then(function(){toast(+t.dataset.h?'Skjult':'Gjenopprettet');admAfter(w)},function(){toast('Kunne ikke endre. Sjekk admin-token.')})}
+  else if(a==='admHist'){var hb=document.getElementById('db_hist');if(hb)hb.textContent='Henter …';dbAdminReq('/db/history?key='+encodeURIComponent(ui.dbKey)).then(function(r){var h2=document.getElementById('db_hist');if(!h2)return;h2.innerHTML=(r.rows||[]).map(function(x){var keys=Object.keys(x.data||{});return '<div style="margin-top:6px">'+esc(dbWhen(x.ts))+' · '+esc(x.action)+' · '+esc(DB_SRC[x.source]||x.source)+(x.vintage?' '+esc(x.vintage):'')+' · '+esc(x.device||'')+' <button class="btn ghost small" data-act="admRoll" data-id="'+x.id+'">Rull tilbake til denne</button><br>'+esc(keys.slice(0,8).join(', '))+'</div>'}).join('')||'Ingen historikk.'},function(){var h2=document.getElementById('db_hist');if(h2)h2.textContent='Kunne ikke hente historikk.'})}
+  else if(a==='admRoll'){if(!confirm('Rulle tilbake denne posten til den valgte versjonen?'))return;dbAdminReq('/db/rollback',{historyId:+t.dataset.id}).then(function(){toast('Rullet tilbake');admAfter(w)},function(){toast('Kunne ikke rulle tilbake')})}
   else if(a==='admSave'){var at=val('adm_tok');if(!at){toast('Skriv inn admin-token');return}try{localStorage.setItem('vinkjeller.db.admin',at)}catch(x){}ui.gmMsg='Admin-token lagret på denne enheten.';render()}
   else if(a==='admClear'){try{localStorage.removeItem('vinkjeller.db.admin')}catch(x){}ui.gmMsg='Admin-token fjernet.';render()}
   else if(a==='admTest'){var at2=val('adm_tok');if(at2){try{localStorage.setItem('vinkjeller.db.admin',at2)}catch(x){}}ui.gmMsg='Tester admin …';render();dbAdminReq('/db/admin-check').then(function(){ui.gmMsg='Admin OK. Du kan skjule, rulle tilbake og laste ned.';render()},function(x){ui.gmMsg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke teste admin.';render()})}
