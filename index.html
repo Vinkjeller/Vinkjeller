@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22c</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -615,6 +615,36 @@ function admShow(){
   var q='/db/lookup?admin=1&vintage='+encodeURIComponent(id.vintage)+'&name='+encodeURIComponent(id.name)+'&producer='+encodeURIComponent(id.producer)+(id.vmp?'&vmp='+encodeURIComponent(id.vmp):'')+(id.ean?'&ean='+encodeURIComponent(id.ean):'');
   dbAdminReq(q).then(function(res){ui.dbKey=res&&res.key||'';A.show=dbShowHtml(res);if(ui.tab==='admin'){var b=document.getElementById('ad_show');if(b)b.innerHTML=A.show}},function(){A.show='Kunne ikke nå databasen.';var b=document.getElementById('ad_show');if(b)b.textContent=A.show});
 }
+function admSelect(r){
+  var A=ui.adm;A.sel=r;A.f.ad_name=r.name;A.f.ad_prod=r.producer;A.f.ad_vmp=r.vmp;A.f.ad_ean=r.ean;A.f.ad_vint=(r.vintages&&r.vintages.length)?r.vintages[r.vintages.length-1]:'';A.show='Henter …';A.msg='';
+}
+function admFiltered(){
+  var A=ui.adm,L=A.all||[],q=normS(admF('ad_fq')),ty=admF('ad_ft'),co=admF('ad_fc'),pr=admF('ad_fp'),so=admF('ad_fs')||'navn';
+  var r=L.filter(function(x){
+    if(ty&&x.type!==ty)return false;if(co&&x.country!==co)return false;if(pr&&x.producer!==pr)return false;
+    if(q){var hay=normS([x.name,x.producer,x.region,x.country,x.grape,x.vmp,x.ean].join(' '));if(q.split(' ').some(function(w){return w&&hay.indexOf(w)<0}))return false}
+    return true;
+  });
+  var cmp={navn:function(a,b){return String(a.name).localeCompare(String(b.name),'nb')},produsent:function(a,b){return String(a.producer||'\uffff').localeCompare(String(b.producer||'\uffff'),'nb')||String(a.name).localeCompare(String(b.name),'nb')},oppdatert:function(a,b){return b.updated-a.updated},vurderinger:function(a,b){return b.ratings-a.ratings||String(a.name).localeCompare(String(b.name),'nb')}}[so]||null;
+  return cmp?r.sort(cmp):r;
+}
+function admAllHtml(){
+  var A=ui.adm,L=A.all;
+  if(!L)return '<div class="actions"><button class="btn small" data-act="admAll">Vis alle viner i databasen</button></div>';
+  var uv=function(f){var m={};L.forEach(function(x){if(x[f])m[x[f]]=1});return Object.keys(m).sort(function(a,b){return a.localeCompare(b,'nb')})};
+  var ds=function(id,label,list){return '<div><label for="'+id+'">'+label+'</label><select id="'+id+'"><option value="">Alle</option>'+list.map(function(x){return '<option'+(admF(id)===x?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div>'};
+  var f=admFiltered(),lim=A.lim||100,so=admF('ad_fs')||'navn';
+  var h='<div class="grid2" style="margin-top:8px"><div class="full"><label for="ad_fq">Filtrer listen</label><input id="ad_fq" value="'+esc(admF('ad_fq'))+'" placeholder="navn, produsent, region …" autocomplete="off"></div>'+
+   ds('ad_ft','Type',uv('type'))+ds('ad_fc','Land',uv('country'))+ds('ad_fp','Produsent',uv('producer'))+
+   '<div><label for="ad_fs">Sorter</label><select id="ad_fs">'+[['navn','Navn'],['produsent','Produsent'],['oppdatert','Sist endret'],['vurderinger','Flest vurderinger']].map(function(x){return '<option value="'+x[0]+'"'+(so===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></div></div>'+
+   '<div class="meta" style="margin:8px 0">'+f.length+' av '+L.length+' viner · <a href="#" data-act="admAll">Last på nytt</a></div>';
+  h+=f.slice(0,lim).map(function(x){
+    return '<button class="row" data-act="admPickK" data-k="'+esc(x.key)+'" style="'+(x.allHidden?'opacity:.55':'')+'"><div><div class="name">'+esc(x.name||'(uten navn)')+(x.allHidden?' · skjult':'')+'</div><div class="meta">'+esc([x.type,x.producer,x.region,x.country].filter(Boolean).join(' · '))+'</div>'+
+     '<div class="meta">'+esc([x.vintages.length?'årganger: '+x.vintages.join(', '):'ingen årganger',x.ratings?x.ratings+' vurderinger':'',x.vmp?'nr '+x.vmp:'',x.gm?'Grapeminds':''].filter(Boolean).join(' · '))+'</div></div></button>';
+  }).join('');
+  if(f.length>lim)h+='<div class="actions"><button class="btn ghost small" data-act="admMore">Vis flere</button></div>';
+  return h;
+}
 function admAfter(w){if(w)dbShowRun(w);else admShow()}
 function vAdmin(){
   var A=ui.adm=ui.adm||{f:{},res:null,sel:null,msg:'',props:null,show:''};A.f=A.f||{};
@@ -623,7 +653,7 @@ function vAdmin(){
    '<div class="grid2" style="margin-top:8px"><div class="full"><label for="ad_q">Søk (navn, produsent, varenummer eller strekkode)</label><input id="ad_q" value="'+esc(admF('ad_q'))+'" autocomplete="off"></div></div>'+
    '<div class="actions"><button class="btn small" data-act="admSearch">Søk</button><button class="btn ghost small" data-act="admNew">Ny vin</button></div>';
   if(A.res)h+=A.res.length?A.res.map(function(r,i){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line,#ddd)"><span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(r.name||'(uten navn)')+'</b> <span class="meta">'+esc([r.producer,r.vmp?'nr '+r.vmp:'',r.vintages.length?'årganger: '+r.vintages.join(', '):''].filter(Boolean).join(' · '))+(r.allHidden?' · skjult':'')+'</span></span><button class="btn ghost small" data-act="admPick" data-i="'+i+'">Velg</button></div>'}).join(''):'<div class="meta" style="margin-top:8px">Ingen treff.</div>';
-  h+='</div>';
+  h+='</div><div class="panel"><h2 style="font-size:15px">Alle viner i databasen</h2>'+admAllHtml()+'</div>';
   if(A.msg)h+='<div class="panel" role="status"><div class="meta">'+esc(A.msg)+'</div></div>';
   if(A.sel){
     h+='<div class="panel"><h2 style="font-size:15px">Valgt vin</h2><div class="grid2">'+
@@ -1065,6 +1095,9 @@ document.addEventListener('click',function(e){
   else if(a==='addRating'&&w){addRating(w)}
   else if(a==='ratPaste'&&w){pasteRating(w)}
   else if(a==='admSearch'){var A=admRead(),q=admF('ad_q');if(!q){toast('Skriv et søkeord');return}A.msg='Søker …';render();dbAdminReq('/db/admin-list?q='+encodeURIComponent(q)).then(function(r){A.res=r.rows||[];A.msg='';render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke søke.';render()})}
+  else if(a==='admAll'){var A=admRead();if(t.tagName==='A')e.preventDefault();A.msg='Henter alle viner …';render();dbAdminReq('/db/admin-all').then(function(r){A.all=r.rows||[];A.lim=100;A.msg='';render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke hente listen.';render()})}
+  else if(a==='admMore'){var A=admRead();A.lim=(A.lim||100)+100;render()}
+  else if(a==='admPickK'){var A=admRead(),r=(A.all||[]).filter(function(x){return x.key===t.dataset.k})[0];if(!r)return;admSelect(r);render();admShow();window.scrollTo(0,0)}
   else if(a==='admNew'){var A=admRead();A.sel={key:''};['ad_name','ad_prod','ad_vmp','ad_ean','ad_vint'].forEach(function(k){A.f[k]=''});A.show='';A.res=null;A.msg='';render()}
   else if(a==='admPick'){var A=admRead(),r=A.res&&A.res[+t.dataset.i];if(!r)return;A.sel=r;A.f.ad_name=r.name;A.f.ad_prod=r.producer;A.f.ad_vmp=r.vmp;A.f.ad_ean=r.ean;A.f.ad_vint=r.vintages.length?r.vintages[r.vintages.length-1]:'';A.show='Henter …';A.msg='';render();admShow()}
   else if(a==='admShow'){admRead();var bx=document.getElementById('ad_show');if(bx)bx.textContent='Henter …';admShow()}
@@ -1214,7 +1247,7 @@ document.addEventListener('change',function(e){
   else if(id==='fcf'){ui.conf=e.target.value;render()}
   else if(id==='ds_site'){ui.dsite=e.target.value;render()} else if(id==='ds_sort'){ui.dsort=e.target.value;render()}
   else if(id==='fgr'){ui.grape=e.target.value;render()} else if(id==='fsw'){ui.sweet=e.target.value;render()}
-  else if(id==='fpr'){ui.prod=e.target.value;render()} else if(id==='frg'){ui.reg=e.target.value;render()} else if(id==='ffd'){ui.food=e.target.value;render()}
+  else if(/^ad_f[a-z]$/.test(id)){admRead();ui.adm.lim=100;render()} else if(id==='fpr'){ui.prod=e.target.value;render()} else if(id==='frg'){ui.reg=e.target.value;render()} else if(id==='ffd'){ui.food=e.target.value;render()}
   else if(id==='ft'){ui.type=e.target.value;render()} else if(id==='fv'){ui.vol=e.target.value;render()}
   else if(id==='fo'){ui.sort=e.target.value;render()} else if(id==='fe'){ui.empty=e.target.checked;render()}
   else if(id==='rcpt'&&e.target.files.length){readReceipts(Array.prototype.slice.call(e.target.files))}
