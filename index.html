@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22h</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22i</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -446,7 +446,7 @@ function prodFill(){
 }
 function prodBoxHtml(n,P){
   P=P||{};
-  var has=['website','instagram','desc','country','city','region','founded','hectares','production','organic','biodynamic','certs','owner','vmplink','wiki','notes'].some(function(k){return P[k]});
+  var has=['website','instagram','desc','gmdesc','country','city','region','founded','hectares','production','organic','biodynamic','certs','owner','vmplink','wiki','notes'].some(function(k){return P[k]});
   var line=function(k,v){return v?'<div class="meta" style="margin-top:6px"><b>'+esc(k)+':</b> '+esc(v)+'</div>':''};
   var lk=function(t,u){u=prodUrl(u);return u?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a>':''};
   var links=[lk('Hjemmeside',P.website),lk('Instagram',P.instagram),lk('Vinmonopolet',P.vmplink),lk('Wikipedia',P.wiki)].filter(Boolean).join(' · ');
@@ -456,6 +456,7 @@ function prodBoxHtml(n,P){
   return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om produsenten: '+esc(P.name||n)+tease+'</summary><div style="margin-top:6px">'+
     (links?'<div class="meta" style="margin-top:6px">'+links+'</div>':'')+(where?'<div class="meta" style="margin-top:6px"><b>Sted:</b> <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([P.name||n,P.city,P.region,P.country].filter(Boolean).join(', '))+'" target="_blank" rel="noopener noreferrer" title="Åpne i Google Maps">'+esc(where)+' \u2197</a></div>':'')+(facts?'<div class="meta" style="margin-top:6px">'+esc(facts)+'</div>':'')+line('Eier / vinmaker',P.owner)+
     (P.desc?'<div class="note" style="margin-top:8px">'+esc(P.desc)+'</div>':'')+line('Notat',P.notes)+
+    (P.gmdesc&&P.gmdesc!==P.desc?'<div class="meta" style="margin-top:10px"><b>Fra Grapeminds (tillegg):</b></div><div class="note" style="margin-top:4px">'+esc(P.gmdesc)+'</div>':'')+
     (P.gmDone&&!P.desc?'':'')+
     '<div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="prodEdit" data-p="'+esc(n)+'">Rediger produsent</button>'+(P.gmDone?'':'<button class="btn ghost small" type="button" data-act="prodFetch" data-p="'+esc(n)+'">Hent produsentinfo</button>')+'</div>'+
     '<div class="meta" id="prodMsg" role="status"></div></div></details>';
