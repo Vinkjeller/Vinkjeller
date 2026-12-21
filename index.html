@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22g</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22h</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -454,7 +454,7 @@ function prodBoxHtml(n,P){
   var facts=[P.founded&&'Grunnlagt '+P.founded,P.hectares&&P.hectares+' ha',P.production&&P.production+' flasker/år',P.organic==='Ja'&&'Økologisk',P.biodynamic==='Ja'&&'Biodynamisk',P.certs].filter(Boolean).join(' · ');
   var tease=has?(P.website?' <span class="meta" style="font-weight:400">('+esc(String(P.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,''))+')</span>':''):' <span class="meta" style="font-weight:400">(ingen info ennå)</span>';
   return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om produsenten: '+esc(P.name||n)+tease+'</summary><div style="margin-top:6px">'+
-    (links?'<div class="meta" style="margin-top:6px">'+links+'</div>':'')+line('Sted',where)+(facts?'<div class="meta" style="margin-top:6px">'+esc(facts)+'</div>':'')+line('Eier / vinmaker',P.owner)+
+    (links?'<div class="meta" style="margin-top:6px">'+links+'</div>':'')+(where?'<div class="meta" style="margin-top:6px"><b>Sted:</b> <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([P.name||n,P.city,P.region,P.country].filter(Boolean).join(', '))+'" target="_blank" rel="noopener noreferrer" title="Åpne i Google Maps">'+esc(where)+' \u2197</a></div>':'')+(facts?'<div class="meta" style="margin-top:6px">'+esc(facts)+'</div>':'')+line('Eier / vinmaker',P.owner)+
     (P.desc?'<div class="note" style="margin-top:8px">'+esc(P.desc)+'</div>':'')+line('Notat',P.notes)+
     (P.gmDone&&!P.desc?'':'')+
     '<div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="prodEdit" data-p="'+esc(n)+'">Rediger produsent</button>'+(P.gmDone?'':'<button class="btn ghost small" type="button" data-act="prodFetch" data-p="'+esc(n)+'">Hent produsentinfo</button>')+'</div>'+
