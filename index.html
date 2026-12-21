@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22f</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22g</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -432,7 +432,7 @@ var DB_CORE=['name','producer','country','region','grape','type','volume','abv',
 /* ---------- produsenter (delt informasjon på tvers av viner) ---------- */
 var PROD_F=[['website','Hjemmeside','url'],['instagram','Instagram','url'],['country','Land'],['city','By'],['region','Region'],['founded','Grunnlagt (år)'],['hectares','Hektar'],['production','Årlig produksjon (flasker)'],['organic','Økologisk','sel'],['biodynamic','Biodynamisk','sel'],['certs','Sertifiseringer'],['owner','Eier / vinmaker'],['vmplink','Vinmonopolet-lenke','url'],['wiki','Wikipedia-lenke','url']];
 function prodK(n){return String(n||'').trim().toLowerCase()}
-function prodUrl(u){u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;return /^https?:\/\/[^\s"'<>]+$/i.test(u)?u:''}
+function prodUrl(u){u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;return /^https?:\/\/([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([\/?#][^\s"'<>]*)?$/i.test(u)?u:''}
 function prodGet(name,force){
   ui.prodC=ui.prodC||{};var k=prodK(name);
   if(!force&&ui.prodC[k]!==undefined)return Promise.resolve(ui.prodC[k]);
@@ -534,12 +534,48 @@ function prodRun(){
   todo.forEach(function(c){chain=chain.then(function(){if(prodStop)return;return prodOne(c,done)})});
   chain.then(function(){dbSetMap('vinkjeller.prod.done',done);prodBusy=false;if(!prodStop&&(cand.length>todo.length||waiting||todo.some(function(c){return done[c.k]&&done[c.k].s==='pending'})))prodSoon(window.__prodRetry||75000)},function(){prodBusy=false});
 }
+var PROD_IMP=['website','instagram','country','city','region','founded','hectares','production','organic','biodynamic','certs','owner','desc','vmplink','wiki','notes'];
+function prodNorm(s){var STOP={domaine:1,chateau:1,weingut:1,bodega:1,bodegas:1,cantina:1,tenuta:1,casa:1,maison:1,champagne:1,vignobles:1,vigneron:1,azienda:1,agricola:1,agricole:1,winery:1,wines:1,wine:1,vineyards:1,vineyard:1,estate:1,estates:1,de:1,du:1,des:1,la:1,le:1,les:1,di:1,da:1,del:1,della:1,von:1,van:1,sa:1,sas:1,sarl:1,ltd:1,inc:1,gmbh:1,ag:1,spa:1,srl:1,llc:1,co:1,and:1,et:1};
+  var all=String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean),t=all.filter(function(x){return !STOP[x]&&x.length>1});return (t.length?t:all).join(' ')}
+function admDl(name,obj){var blob=new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}),u=URL.createObjectURL(blob),el=document.createElement('a');el.href=u;el.download=name;document.body.appendChild(el);el.click();setTimeout(function(){URL.revokeObjectURL(u);el.remove()},500)}
+function admProdExport(){
+  var A=ui.adm;A.msg='Lager produsentliste …';render();
+  Promise.all([dbAdminReq('/db/admin-all'),dbAdminReq('/db/prod-all')]).then(function(r){
+    var have={};(r[1].rows||[]).forEach(function(p){if(p.website||p.same)have[prodNorm(p.name)]=1});
+    var by={};
+    (r[0].rows||[]).forEach(function(x){var n=String(x.producer||'').trim();if(n.length<2)return;var k=prodNorm(n);if(!k)return;var e=by[k]||(by[k]={name:n,country:x.country||'',wines:0,examples:[]});e.wines++;if(!e.country&&x.country)e.country=x.country;if(e.examples.length<2&&x.name)e.examples.push(x.name)});
+    db.wines.forEach(function(w){var n=String(w.producer||'').trim();if(n.length<2||w.example)return;var k=prodNorm(n);if(!k)return;var e=by[k]||(by[k]={name:n,country:w.country||'',wines:0,examples:[]});if(!e.country&&w.country)e.country=w.country;if(!r[0].rows.length)e.wines++});
+    var out=Object.keys(by).map(function(k){var e=by[k];return {name:e.name,country:e.country,wines:e.wines,exampleWines:e.examples,hasInfo:!!have[k]}}).sort(function(a,b){return a.name.localeCompare(b.name,'nb')});
+    admDl('produsentliste.json',out);A.msg=out.length+' produsenter lastet ned ('+out.filter(function(x){return !x.hasInfo}).length+' uten info).';render();
+  },function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke lage listen.';render()});
+}
+function admProdImport(){
+  var A=admRead(),tx=admF('ad_pimp').trim();if(!tx){toast('Velg fil eller lim inn JSON først');return}
+  var j;try{j=JSON.parse(tx)}catch(e){toast('Filen er ikke gyldig JSON');return}
+  var list=Array.isArray(j)?j:(j&&Array.isArray(j.producers)?j.producers:[]),over=!!(document.getElementById('ad_pimpm')||{}).checked,items=[];
+  list.forEach(function(p){if(!p||typeof p!=='object')return;var n=String(p.name||'').trim();if(n.length<2)return;var d={name:n},any=false;
+    PROD_IMP.forEach(function(k){var v=p[k];if(v==null||v==='')return;if(Array.isArray(v))v=v.join(', ');v=String(v).trim();if(!v)return;
+      if(/^(website|instagram|vmplink|wiki)$/.test(k)){v=prodUrl(v);if(!v)return}
+      if(k==='organic'||k==='biodynamic'){v=/^(ja|yes|true)$/i.test(v)?'Ja':/^(nei|no|false)$/i.test(v)?'Nei':'';if(!v)return}
+      d[k]=v.slice(0,k==='desc'?1500:300);any=true});
+    if(any)items.push({kind:'producer',name:n,source:over?'manual':'other',data:d})});
+  if(!items.length){toast('Fant ingen produsenter med info i filen');return}
+  if(!confirm('Importere info for '+items.length+' produsenter til felles database?'+(over?' (går foran Grapeminds)':' (fyller bare tomme felt, Grapeminds går foran)')))return;
+  var chunks=[];for(var i=0;i<items.length;i+=40)chunks.push(items.slice(i,i+40));
+  var saved=0,skipped=0,ch=Promise.resolve();A.msg='Importerer …';render();
+  chunks.forEach(function(c){ch=ch.then(function(){return dbAdminReq('/db/admin-put',{items:c}).then(function(r){saved+=r.saved||0;skipped+=r.skipped||0})})});
+  ch.then(function(){A.msg='Importert: '+saved+' lagret'+(skipped?', '+skipped+' uendret':'')+' av '+items.length+' produsenter.';A.f.ad_pimp='';ui.prodC={};render();dbAdminReq('/db/prod-all').then(function(r){A.prods=r.rows||[];render()},function(){})},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Importen feilet.';render()});
+}
 function admProdsHtml(){
-  var A=ui.adm;
-  if(!A.prods)return '<div class="actions"><button class="btn small" data-act="admProds">Vis produsenter i databasen</button></div>';
+  var A=ui.adm,tools='<div class="actions" style="margin-top:10px"><button class="btn ghost small" data-act="admProdExport">Last ned produsentliste</button></div>'+
+   '<div class="grid2" style="margin-top:8px"><div class="full"><label for="ad_pfile">Importer produsentinfo (JSON-fil)</label><input type="file" id="ad_pfile" accept=".json,.txt,application/json"></div>'+
+   '<div class="full"><label for="ad_pimp">…eller lim inn JSON</label><textarea id="ad_pimp" style="min-height:70px">'+esc(admF('ad_pimp'))+'</textarea></div></div>'+
+   '<label class="chk" style="margin-top:6px"><input type="checkbox" id="ad_pimpm"><span>Gå foran Grapeminds (ellers fylles bare tomme felt)</span></label>'+
+   '<div class="actions"><button class="btn small" data-act="admProdImport">Importer</button></div>';
+  if(!A.prods)return '<div class="actions"><button class="btn small" data-act="admProds">Vis produsenter i databasen</button></div>'+tools;
   var f=A.prods.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'nb')});
   return '<div class="meta" style="margin:8px 0">'+f.length+' produsenter · <a href="#" data-act="admProds">Last på nytt</a></div>'+f.slice(0,A.plim||100).map(function(x){
-    return '<button class="row" data-act="admProdOpen" data-p="'+esc(x.name)+'"><div class="qty zero" style="font-size:12px;padding:8px 0">'+(x.sources.indexOf('manual')>=0?'rettet':'auto')+'</div><div style="min-width:0"><div class="name">'+esc(x.name)+(x.same?' · slått sammen':'')+'</div><div class="meta">'+esc([x.country,x.website&&String(x.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,'')].filter(Boolean).join(' · '))+'</div></div></button>'}).join('')+(f.length>(A.plim||100)?'<div class="actions"><button class="btn ghost small" data-act="admProdMore">Vis flere</button></div>':'');
+    return '<button class="row" data-act="admProdOpen" data-p="'+esc(x.name)+'"><div class="qty zero" style="font-size:12px;padding:8px 0">'+(x.sources.indexOf('manual')>=0?'rettet':'auto')+'</div><div style="min-width:0"><div class="name">'+esc(x.name)+(x.same?' · slått sammen':'')+'</div><div class="meta">'+esc([x.country,x.website&&String(x.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,'')].filter(Boolean).join(' · '))+'</div></div></button>'}).join('')+(f.length>(A.plim||100)?'<div class="actions"><button class="btn ghost small" data-act="admProdMore">Vis flere</button></div>':'')+tools;
 }
 function dbOn(){return !!gmKey()&&gmLs('vinkjeller.db.off')!=='1'}
 function dbDev(){var d=gmLs('vinkjeller.db.dev');if(!d){d='d'+Math.random().toString(36).slice(2,10);try{localStorage.setItem('vinkjeller.db.dev',d)}catch(e){}}return d}
@@ -1266,6 +1302,8 @@ document.addEventListener('click',function(e){
   else if(a==='prodFetch'){prodFetch(t.dataset.p)}
   else if(a==='prodBack'){prodBack()}
   else if(a==='admProds'){var A=admRead();if(t.tagName==='A')e.preventDefault();dbAdminReq('/db/prod-all').then(function(r){A.prods=r.rows||[];render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke hente produsentene.';render()})}
+  else if(a==='admProdExport'){admRead();admProdExport()}
+  else if(a==='admProdImport'){admProdImport()}
   else if(a==='admProdMore'){var A=admRead();A.plim=(A.plim||100)+100;render()}
   else if(a==='admProdOpen'){admRead();prodEdit(t.dataset.p,'')}
   else if(a==='admNew'){admRead();admOpen(null,'')}
@@ -1403,6 +1441,7 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('change',function(e){
   var id=e.target.id,ds=e.target.dataset||{},sy=window.scrollY;
+  if(id==='ad_pfile'){var fl=e.target.files&&e.target.files[0];if(fl){var fr=new FileReader();fr.onload=function(){admRead();ui.adm.f.ad_pimp=String(fr.result||'');toast(fl.name+' lest inn. Trykk Importer.');render()};fr.readAsText(fl)}return}
   if(id==='f_foodpick'){var fi=document.getElementById('f_food'),fv=e.target.value;if(fv&&fi){var cur=fi.value.split(/\s*,\s*/).filter(Boolean);if(cur.indexOf(fv)<0)cur.push(fv);fi.value=cur.join(', ')}e.target.value='';return}
   if(ds.rl!==undefined){ui.rk.locs=ui.rk.locs||{};ui.rk.locs[ds.rl]=e.target.checked;render();window.scrollTo(0,sy);return}
   if(ds.pi!==undefined){ui.pr.props[+ds.pi].on=e.target.checked;render();window.scrollTo(0,sy);return}
