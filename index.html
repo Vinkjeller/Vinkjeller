@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22e</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22f</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -429,6 +429,118 @@ function applyVmpMeta(w,m){
 }
 /* ---------- delt database: automatisk utfylling og automatiske bidrag ---------- */
 var DB_CORE=['name','producer','country','region','grape','type','volume','abv','sugar','acid','importer'];
+/* ---------- produsenter (delt informasjon på tvers av viner) ---------- */
+var PROD_F=[['website','Hjemmeside','url'],['instagram','Instagram','url'],['country','Land'],['city','By'],['region','Region'],['founded','Grunnlagt (år)'],['hectares','Hektar'],['production','Årlig produksjon (flasker)'],['organic','Økologisk','sel'],['biodynamic','Biodynamisk','sel'],['certs','Sertifiseringer'],['owner','Eier / vinmaker'],['vmplink','Vinmonopolet-lenke','url'],['wiki','Wikipedia-lenke','url']];
+function prodK(n){return String(n||'').trim().toLowerCase()}
+function prodUrl(u){u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;return /^https?:\/\/[^\s"'<>]+$/i.test(u)?u:''}
+function prodGet(name,force){
+  ui.prodC=ui.prodC||{};var k=prodK(name);
+  if(!force&&ui.prodC[k]!==undefined)return Promise.resolve(ui.prodC[k]);
+  if(!dbOn())return Promise.resolve(null);
+  return dbReq('/db/lookup?prod='+encodeURIComponent(name)).then(function(r){var p=r&&r.found?r.product:null;ui.prodC[k]=p;return p},function(){return null});
+}
+function prodPanel(w){var n=String(w.producer||'').trim();return (n&&dbOn())?'<div id="prodBox" data-p="'+esc(n)+'"></div>':''}
+function prodFill(){
+  var box=document.getElementById('prodBox');if(!box)return;var n=box.dataset.p;
+  prodGet(n).then(function(P){var b=document.getElementById('prodBox');if(!b||b.dataset.p!==n)return;b.innerHTML=prodBoxHtml(n,P)});
+}
+function prodBoxHtml(n,P){
+  P=P||{};
+  var has=['website','instagram','desc','country','city','region','founded','hectares','production','organic','biodynamic','certs','owner','vmplink','wiki','notes'].some(function(k){return P[k]});
+  var line=function(k,v){return v?'<div class="meta" style="margin-top:6px"><b>'+esc(k)+':</b> '+esc(v)+'</div>':''};
+  var lk=function(t,u){u=prodUrl(u);return u?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a>':''};
+  var links=[lk('Hjemmeside',P.website),lk('Instagram',P.instagram),lk('Vinmonopolet',P.vmplink),lk('Wikipedia',P.wiki)].filter(Boolean).join(' · ');
+  var where=[P.city,P.region,P.country].filter(Boolean).join(', ');
+  var facts=[P.founded&&'Grunnlagt '+P.founded,P.hectares&&P.hectares+' ha',P.production&&P.production+' flasker/år',P.organic==='Ja'&&'Økologisk',P.biodynamic==='Ja'&&'Biodynamisk',P.certs].filter(Boolean).join(' · ');
+  var tease=has?(P.website?' <span class="meta" style="font-weight:400">('+esc(String(P.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,''))+')</span>':''):' <span class="meta" style="font-weight:400">(ingen info ennå)</span>';
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om produsenten: '+esc(P.name||n)+tease+'</summary><div style="margin-top:6px">'+
+    (links?'<div class="meta" style="margin-top:6px">'+links+'</div>':'')+line('Sted',where)+(facts?'<div class="meta" style="margin-top:6px">'+esc(facts)+'</div>':'')+line('Eier / vinmaker',P.owner)+
+    (P.desc?'<div class="note" style="margin-top:8px">'+esc(P.desc)+'</div>':'')+line('Notat',P.notes)+
+    (P.gmDone&&!P.desc?'':'')+
+    '<div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="prodEdit" data-p="'+esc(n)+'">Rediger produsent</button>'+(P.gmDone?'':'<button class="btn ghost small" type="button" data-act="prodFetch" data-p="'+esc(n)+'">Hent produsentinfo</button>')+'</div>'+
+    '<div class="meta" id="prodMsg" role="status"></div></div></details>';
+}
+function prodCountryOf(n){var k=prodK(n),c='';db.wines.forEach(function(w){if(!c&&prodK(w.producer)===k&&w.country)c=w.country});return c}
+function prodEdit(name,wid){
+  prodGet(name,true).then(function(P){
+    P=P||{};var f={};PROD_F.forEach(function(x){f[x[0]]=P[x[0]]==null?'':String(P[x[0]])});f.desc=P.desc||'';f.notes=P.notes||'';f.same='';
+    ui.prodS={name:name,wid:wid||(ui.sheet&&ui.sheet.id)||'',f:f,orig:JSON.parse(JSON.stringify(f)),title:P.name||name};
+    ui.sheet={mode:'prod'};renderSheet();
+  });
+}
+function vProdSheet(){
+  var S=ui.prodS;if(!S)return '';var f=S.f;
+  var fld=PROD_F.map(function(x){
+    if(x[2]==='sel')return '<div><label for="p_'+x[0]+'">'+x[1]+'</label><select id="p_'+x[0]+'">'+['','Ja','Nei'].map(function(o){return '<option'+(f[x[0]]===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>';
+    return field('p_'+x[0],x[1],f[x[0]],'text',{full:x[2]==='url'||x[0]==='certs'||x[0]==='owner',attr:/^(founded|hectares|production)$/.test(x[0])?'inputmode="numeric"':(x[2]==='url'?'inputmode="url" autocomplete="off"':'autocomplete="off"')});
+  }).join('');
+  return '<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Rediger produsent"><h2 style="font-size:20px">Produsent: '+esc(S.title)+'</h2>'+
+   '<div class="meta" style="margin-bottom:8px">Gjelder alle viner fra denne produsenten, hos alle som bruker databasen. Bare utfylte felt sendes.</div>'+
+   '<form id="pf"><div class="grid2">'+fld+
+   '<div class="full"><label for="p_desc">Beskrivelse</label><textarea id="p_desc" style="min-height:110px">'+esc(f.desc)+'</textarea></div>'+
+   '<div class="full"><label for="p_notes">Notat</label><textarea id="p_notes">'+esc(f.notes)+'</textarea></div>'+
+   '<div class="full"><label for="p_same">Samme produsent som (skriv det andre navnet for å slå sammen)</label><input id="p_same" value="" autocomplete="off" placeholder="f.eks. G.H. Mumm"></div></div>'+
+   '<div class="actions"><button class="btn" type="submit">Lagre</button><button class="btn ghost" type="button" data-act="prodBack">Avbryt</button></div></form></div></div>';
+}
+function prodSave(){
+  var S=ui.prodS;if(!S)return;var o=S.orig,d={},any=false;
+  PROD_F.concat([['desc'],['notes']]).forEach(function(x){var e=document.getElementById('p_'+x[0]);if(!e)return;var v=e.value.trim();
+    if(/^(website|instagram|vmplink|wiki)$/.test(x[0])&&v)v=prodUrl(v)||v;
+    if(v&&v!==o[x[0]]){d[x[0]]=v;any=true}});
+  var sm=document.getElementById('p_same');if(sm&&sm.value.trim()){d.sameName=sm.value.trim();any=true}
+  if(!any){toast('Ingen endringer å lagre');prodBack();return}
+  d.name=S.title;
+  dbReq('/db/contribute',{device:dbDev(),items:[{kind:'producer',name:S.name,source:'manual',data:d}]}).then(function(){
+    toast('Produsent lagret i felles database');ui.prodC={};prodBack();
+  },function(){toast('Kunne ikke lagre. Sjekk forbindelsen.')});
+}
+function prodBack(){var wid=ui.prodS&&ui.prodS.wid;ui.prodS=null;ui.sheet=wid&&byId(wid)?{mode:'view',id:wid}:null;renderSheet();if(ui.tab==='admin')render()}
+function prodFetch(name,box){
+  var msg=function(t){var m=document.getElementById('prodMsg');if(m)m.textContent=t};
+  msg('Henter fra Grapeminds …');
+  dbReq('/prod/enrich?name='+encodeURIComponent(name)+'&country='+encodeURIComponent(prodCountryOf(name))).then(function(r){
+    for(var i=0;i<(r.calls||0);i++)gmBump();
+    if(r.status==='ok'||r.status==='have'){prodGet(name,true).then(function(){var b=document.getElementById('prodBox');if(b&&b.dataset.p===name)b.innerHTML=prodBoxHtml(name,ui.prodC[prodK(name)])})}
+    else if(r.status==='pending')msg('Grapeminds lager teksten nå. Prøv igjen om et minutt.');
+    else if(r.status==='none')msg('Fant ikke produsenten hos Grapeminds. Du kan fylle inn selv med «Rediger produsent».');
+    else if(r.status==='limit')msg('Grapeminds-kvoten er brukt opp for denne måneden.');
+    else msg('Kunne ikke hente produsentinfo akkurat nå.');
+  },function(){msg('Kunne ikke nå databasen.')});
+}
+var prodTimer=null,prodBusy=false,prodStop=false;
+function prodSoon(ms){if(!dbOn()||prodStop)return;clearTimeout(prodTimer);prodTimer=setTimeout(prodRun,ms!=null?ms:(window.__prodDelay!=null?window.__prodDelay:12000))}
+function prodOne(c,done){
+  return prodGet(c.n,true).then(function(P){
+    if(P&&(P.gmDone||P.website||P.desc)){done[c.k]={s:'have',t:Date.now()};return}
+    return dbReq('/prod/enrich?name='+encodeURIComponent(c.n)+'&country='+encodeURIComponent(c.c)).then(function(r){
+      for(var i=0;i<(r.calls||0);i++)gmBump();
+      var st=r.status;done[c.k]={s:(st==='ok'||st==='have')?'ok':st==='none'?'none':st==='pending'?'pending':'err',t:Date.now()};
+      if(st==='limit'||r.error==='grapeminds_rejected_key')prodStop=true;
+      if(st==='ok'||st==='have')return prodGet(c.n,true).then(function(){var b=document.getElementById('prodBox');if(b&&prodK(b.dataset.p)===c.k)b.innerHTML=prodBoxHtml(b.dataset.p,ui.prodC[c.k])});
+    },function(){done[c.k]={s:'err',t:Date.now()}});
+  });
+}
+function prodRun(){
+  if(!dbOn()||prodBusy||prodStop)return;
+  if(gmUsed()>=230)return;
+  var done=dbMap('vinkjeller.prod.done'),now=Date.now(),seen={},cand=[],waiting=false;
+  db.wines.forEach(function(w){var n=String(w.producer||'').trim();if(n.length<2||w.example)return;var k=prodK(n);if(seen[k])return;seen[k]=1;var d=done[k];
+    if(d&&(d.s==='ok'||d.s==='none'||d.s==='have'))return;
+    if(d&&d.s==='pending'&&now-d.t<((window.__prodRetry||75000)-5)){waiting=true;return}
+    if(d&&d.s==='err'&&now-d.t<3600000)return;
+    cand.push({n:n,k:k,c:w.country||''})});
+  if(!cand.length){if(waiting)prodSoon(window.__prodRetry||75000);return}
+  prodBusy=true;var todo=cand.slice(0,3),chain=Promise.resolve();
+  todo.forEach(function(c){chain=chain.then(function(){if(prodStop)return;return prodOne(c,done)})});
+  chain.then(function(){dbSetMap('vinkjeller.prod.done',done);prodBusy=false;if(!prodStop&&(cand.length>todo.length||waiting||todo.some(function(c){return done[c.k]&&done[c.k].s==='pending'})))prodSoon(window.__prodRetry||75000)},function(){prodBusy=false});
+}
+function admProdsHtml(){
+  var A=ui.adm;
+  if(!A.prods)return '<div class="actions"><button class="btn small" data-act="admProds">Vis produsenter i databasen</button></div>';
+  var f=A.prods.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'nb')});
+  return '<div class="meta" style="margin:8px 0">'+f.length+' produsenter · <a href="#" data-act="admProds">Last på nytt</a></div>'+f.slice(0,A.plim||100).map(function(x){
+    return '<button class="row" data-act="admProdOpen" data-p="'+esc(x.name)+'"><div class="qty zero" style="font-size:12px;padding:8px 0">'+(x.sources.indexOf('manual')>=0?'rettet':'auto')+'</div><div style="min-width:0"><div class="name">'+esc(x.name)+(x.same?' · slått sammen':'')+'</div><div class="meta">'+esc([x.country,x.website&&String(x.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,'')].filter(Boolean).join(' · '))+'</div></div></button>'}).join('')+(f.length>(A.plim||100)?'<div class="actions"><button class="btn ghost small" data-act="admProdMore">Vis flere</button></div>':'');
+}
 function dbOn(){return !!gmKey()&&gmLs('vinkjeller.db.off')!=='1'}
 function dbDev(){var d=gmLs('vinkjeller.db.dev');if(!d){d='d'+Math.random().toString(36).slice(2,10);try{localStorage.setItem('vinkjeller.db.dev',d)}catch(e){}}return d}
 function dbMap(k){try{return JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){return {}}}
@@ -507,7 +619,7 @@ function dbVmpAuto(w){
   },function(){return 0});
 }
 var dbTimer=null,dbBusy=false,dbAgain=false;
-function dbSoon(){if(!dbOn())return;clearTimeout(dbTimer);dbTimer=setTimeout(dbRun,(window.__dbDelay!=null?window.__dbDelay:3500))}
+function dbSoon(){if(!dbOn())return;prodSoon();clearTimeout(dbTimer);dbTimer=setTimeout(dbRun,(window.__dbDelay!=null?window.__dbDelay:3500))}
 function dbEditing(w){var s=ui.sheet;return !!(s&&s.id===w.id&&(s.mode==='edit'||s.mode==='log'))}
 function dbStateTxt(w){var sg=dbMap('vinkjeller.db.sig')[w.id],bd=dbMap('vinkjeller.db.bad')[w.id],it=dbItems(w),h=it.length?dbHash(JSON.stringify(it)):'';if(!it.length||sg===h)return 'sendt';if(bd&&bd===h)return 'kunne ikke sendes, se Sikkerhetskopi';return 'venter på å sendes'}
 function dbUpdState(){var el=document.getElementById('db_state');if(el&&ui.sheet&&ui.sheet.id){var w=byId(ui.sheet.id);if(w)el.textContent='('+dbStateTxt(w)+')'}}
@@ -718,6 +830,7 @@ function vAdmin(){
    '<div class="actions"><button class="btn small" data-act="admSearch">Søk</button><button class="btn ghost small" data-act="admNew">Ny vin</button></div>';
   if(A.res)h+=A.res.length?A.res.map(function(r,i){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line,#ddd)"><span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(r.name||'(uten navn)')+'</b> <span class="meta">'+esc([r.producer,r.vmp?'nr '+r.vmp:'',r.vintages.length?'årganger: '+r.vintages.join(', '):''].filter(Boolean).join(' · '))+(r.allHidden?' · skjult':'')+'</span></span><button class="btn ghost small" data-act="admPick" data-i="'+i+'">Velg</button></div>'}).join(''):'<div class="meta" style="margin-top:8px">Ingen treff.</div>';
   h+='</div><div class="panel"><h2 style="font-size:15px">Alle viner i databasen</h2>'+admAllHtml()+'</div>';
+  h+='<div class="panel"><h2 style="font-size:15px">Produsenter i databasen</h2>'+admProdsHtml()+'</div>';
   if(A.msg)h+='<div class="panel" role="status"><div class="meta">'+esc(A.msg)+'</div></div>';
   h+='<div class="panel"><h2 style="font-size:15px">Lim inn tekst (én eller flere viner)</h2><div class="meta">Lim inn tekst fra DN, Vivino eller Vinmonopolet, også en hel DN-artikkel med flere viner. Hver vin identifiseres fra teksten (varenummer eller navn). Vil du legge vurderinger til én bestemt vin, åpner du den fra listen over.</div>'+
    '<div class="grid2"><div><label for="ad_psrc">Kilde</label>'+srcSel('ad_psrc',admF('ad_psrc')||'DN')+'</div>'+field('ad_pvint','Årgang hvis den ikke står i teksten',admF('ad_pvint'),'text',{attr:'inputmode="numeric"'})+
@@ -980,7 +1093,7 @@ function vHjelp(){
     'Drikker du en flaske: fyll inn dato og poeng under <b>Registrer drukket</b>. Vinen havner i <b>Drukket</b>, og antallet går ned.'
   ]))+
   sec('Ekstra informasjon om vinene',li([
-    'Seksjonene <b>Fra Vinmonopolet</b>, <b>Fra DN</b>, <b>Fra Vivino</b> og <b>Fra Grapeminds</b> viser tekst og vurderinger fra hver kilde. Vinmonopolet og DN har høyest prioritet.',
+    'Seksjonene <b>Fra Vinmonopolet</b>, <b>Fra DN</b>, <b>Fra Vivino</b> og <b>Fra Grapeminds</b> viser tekst og vurderinger fra hver kilde. Vinmonopolet og DN har høyest prioritet. <b>Om produsenten</b> viser hjemmeside, fakta og beskrivelse av produsenten, delt mellom alle viner fra samme produsent. Appen henter dette automatisk i bakgrunnen (fra Grapeminds), og du kan rette og legge til selv med «Rediger produsent».',
     '<b>Oppdater fra Vinmonopolet</b> fyller inn tomme felt fra produktsiden hvis vinen har varenummer.',
     '<b>Grapeminds</b> kan foreslå druer, region, beskrivelse, smaksnotater og drikkevindu. Du velger selv hva som skal legges til. Teksten er laget av KI og bør brukes med litt skepsis.',
     'Appen overskriver aldri det du har skrevet selv. Den fyller bare inn felt som er tomme.'
@@ -1039,6 +1152,7 @@ function renderSheet(){
   if(s.mode==='logview'){host.innerHTML=vLogView(s.id);return}
   if(s.mode==='bulk'){host.innerHTML=vBulkSheet();return}
   if(s.mode==='adm'){host.innerHTML=vAdmSheet();return}
+  if(s.mode==='prod'){host.innerHTML=vProdSheet();return}
   var w=s.id?byId(s.id):null;
   if(s.mode==='view'&&w){
     var st=status(w);
@@ -1052,13 +1166,14 @@ function renderSheet(){
      '<div><div class="meta">Poeng</div><div class="mono">'+(w.score!==''?esc(w.score)+' / 100':'–')+'</div></div>'+
      '<div><div class="meta">Lenker</div><div>'+(function(){var L=wineLinks(w).map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.k)+'</a>'});if(w.vmp)L.push('<a href="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" target="_blank" rel="noopener">Bilde</a>');return L.length?L.join(' · '):'–'})()+(w.vmp?'<div class="meta">Varenr. '+esc(w.vmp)+'</div>':'')+'</div></div></div>'+
      (w.food&&w.food.length?'<div class="meta" style="margin-top:12px">Passer til</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">'+w.food.map(function(x){return '<span class="chip mute">'+esc(x)+'</span>'}).join('')+'</div>':'')+
-     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+dbPanelHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
+     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+prodPanel(w)+dbPanelHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
      ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
      (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button>'+(w.vmp&&gmKey()?'<button class="btn ghost" data-act="vmpFill">Oppdater fra Vinmonopolet</button>':'')+(dbOn()?'<button class="btn ghost" data-act="dbFill">Oppdater fra felles database</button>':'')+'<button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+    prodFill();
     getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
     return;
   }
@@ -1147,6 +1262,12 @@ document.addEventListener('click',function(e){
   else if(a==='addRating'&&w){addRating(w)}
   else if(a==='ratPaste'&&w){pasteRating(w)}
   else if(a==='admSearch'){var A=admRead(),q=admF('ad_q');if(!q){toast('Skriv et søkeord');return}A.msg='Søker …';render();dbAdminReq('/db/admin-list?q='+encodeURIComponent(q)).then(function(r){A.res=r.rows||[];A.msg='';render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke søke.';render()})}
+  else if(a==='prodEdit'){prodEdit(t.dataset.p,w&&w.id)}
+  else if(a==='prodFetch'){prodFetch(t.dataset.p)}
+  else if(a==='prodBack'){prodBack()}
+  else if(a==='admProds'){var A=admRead();if(t.tagName==='A')e.preventDefault();dbAdminReq('/db/prod-all').then(function(r){A.prods=r.rows||[];render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke hente produsentene.';render()})}
+  else if(a==='admProdMore'){var A=admRead();A.plim=(A.plim||100)+100;render()}
+  else if(a==='admProdOpen'){admRead();prodEdit(t.dataset.p,'')}
   else if(a==='admNew'){admRead();admOpen(null,'')}
   else if(a==='admPickK'){var A=admRead(),r=(A.all||[]).filter(function(x){return x.key===t.dataset.k})[0];if(r)admOpen(r)}
   else if(a==='admPick'){var A=admRead(),r=A.res&&A.res[+t.dataset.i];if(r)admOpen(r)}
@@ -1334,6 +1455,7 @@ document.addEventListener('input',function(e){
 document.addEventListener('submit',function(e){
   if(e.target.id==='bf'){e.preventDefault();applyBulk();return}
   if(e.target.id==='lf'){e.preventDefault();saveLog();return}
+  if(e.target.id==='pf'){e.preventDefault();prodSave();return}
   if(e.target.id!=='wf')return; e.preventDefault();
   if(ui.sheet&&ui.sheet.mode==='adm'){admSave();return}
   var w=ui.sheet.id?byId(ui.sheet.id):null, isNew=!w,corr0=null;
@@ -3022,7 +3144,7 @@ function verCheck(){
 }
 try{if(/[?&](v|c)=/.test(location.search))history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')verCheck()});
-setInterval(verCheck,30*60*1000);setTimeout(verCheck,1500);
+setInterval(verCheck,30*60*1000);setTimeout(verCheck,1500);prodSoon();
 load(); render(); initSync(); dbSoon(); window.addEventListener('online',dbSoon);
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
 })();
