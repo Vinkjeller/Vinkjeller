@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22m</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22n</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -1179,13 +1179,13 @@ function dsFind(menu){
     if(m)out.push({d:d,sc:m*10+ex*3,fr:m/d.k.length})});
   out.sort(function(a,b){return b.sc-a.sc||b.fr-a.fr});if(out.length){var top=out[0].sc;out=out.filter(function(o){return o.sc>=top*0.85})}return out.slice(0,3)}
 function dsUrl(d){return 'https://www.vinmonopolet.no/mat-og-drikke/drikke-til-mat/'+d.u}
-function dsScore(w,F){
+function dsScore(w,F,mc){
   var gs={},sc=0,gn=[],i;
   grapesOf(w).forEach(function(t){var h=grFind(t);if(h&&!gs[h.e.id]){gs[h.e.id]=h.e}});
   var best=null;
   F.forEach(function(f,fi){var d=f.d,s=0,names=[];
     d.g.forEach(function(id){if(gs[id]){s+=60;names.push(grName(gs[id]))}});
-    var colOk=!w.type||d.c.indexOf(w.type)>=0;
+    var cs=mc?mc.c:d.c;if(mc&&w.type&&mc.c.indexOf(w.type)<0)return;var colOk=!w.type||cs.indexOf(w.type)>=0;
     var rn=vlN(typeof regTop==='function'?regTop(w):'');
     var regHit=rn&&(' '+vlN(d.e)+' ').indexOf(' '+rn+' ')>=0;
     if(!s&&!(colOk&&w.type&&regHit))return;
@@ -1195,21 +1195,60 @@ function dsScore(w,F){
     s-=fi*5;
     if(!best||s>best.s)best={s:s,d:d,names:names,reg:regHit?rn:''}});
   return best}
+/* ===== Smartere middag: sausstyrt vintype, tekstforslag, fargefilter ===== */
+var DS_RED=['rodvinssaus','rodvin','sjy','demi','demiglace','portvinssaus','pepper','pepperkorn','pepperstek','pepperbiff','viltsaus'];
+var DS_LIGHT=['hvitvinssaus','sitronsaus','sitronsmor','smorsaus','dillsaus','rakesaus','sitron'];
+function dsMods(menu){
+  var ws=vlN(menu||'').split(' ');var red=ws.some(function(w){return DS_RED.indexOf(w)>=0}),lt=ws.some(function(w){return DS_LIGHT.indexOf(w)>=0});
+  if(red&&!lt)return {c:['Rød'],why:'rødvinssaus/pepper/sjy i menyen'};
+  if(lt&&!red)return {c:['Hvit','Musserende','Rosé'],why:'lys saus/sitron i menyen'};
+  return null}
+var DS_VB={biff:['med rødvinssaus','med bearnaisesaus','med pepper','med soppsaus','med chimichurri','tartar','wellington'],kylling:['med kremsaus','med soppsaus','med tomat','grillet','med karri','med morkelsaus'],svin:['med sidersaus','med rødvinssaus','med soppsaus'],svinekotelett:['med sidersaus','med rødvinssaus'],lam:['med rødvinssaus','med urter','skank','carré'],lammecarré:['med rødvinssaus','med urter'],laks:['med smørsaus','med agurksalat','grillet','røkt','gravet'],torsk:['med smørsaus','med tomat','med soyasmør'],kveite:['med hvitvinssaus','gravet'],and:['med appelsinsaus','confit med rødvinssaus'],hjort:['med rødvinssaus','med viltsaus'],entrecôte:['med rødvinssaus','med bearnaisesaus','med pepper'],oksefilet:['med rødvinssaus','med bearnaisesaus']};
+var DS_CAND=null;
+function dsCand(){
+  var m={},add=function(t,p){t=String(t||'').replace(/\s*\([^)]*\)/g,'').trim();if(t.length<3)return;var k=t.toLowerCase();if(!m[k])m[k]={t:k,p:p}};
+  (db.dinners||[]).forEach(function(d){String(d.menu||'').split(/[,;\n]+/).forEach(function(x){add(x,0)})});
+  Object.keys(DS_VB).forEach(function(b){add(b,2);DS_VB[b].forEach(function(v,i){add(b+' '+v,0.5+i*0.05)})});
+  dsInit();DSH.forEach(function(d){add(d.d,3)});
+  db.wines.forEach(function(w){(w.food||[]).forEach(function(f){add(f,4)})});
+  return Object.keys(m).map(function(k){return m[k]})}
+function dsSugg(val){
+  var parts=String(val||'').split(/([,;\n])/),frag=parts[parts.length-1].replace(/^\s+/,''),pre=parts.slice(0,-1).join('');
+  var fn=vlN(frag);if(fn.length<2)return {pre:pre,list:[]};
+  var C=dsCand(),out=[];
+  C.forEach(function(c){var cn=vlN(c.t);if(cn===fn)return;var sc=0;
+    if(cn.indexOf(fn)===0)sc=100-c.p;else if((' '+cn).indexOf(' '+fn)>=0)sc=60-c.p;else return;
+    out.push({t:c.t,sc:sc-cn.length/50})});
+  out.sort(function(a,b){return b.sc-a.sc});return {pre:pre,list:out.slice(0,6)}}
+function dsChips(val){
+  var r=dsSugg(val);if(!r.list.length)return '';
+  return r.list.map(function(o){return '<button type="button" class="btn ghost small" style="margin:2px 4px 2px 0" data-act="dnPick" data-v="'+esc(o.t)+'">'+esc(o.t)+'</button>'}).join('')}
+function dsApplyPick(val,pick){
+  var parts=String(val||'').split(/([,;\n])/),pre=parts.slice(0,-1).join('');
+  var sep=pre&&!/\n$/.test(pre)?' ':'';var txt=pick;if(!pre.trim()||/\n\s*$/.test(pre))txt=pick.charAt(0).toUpperCase()+pick.slice(1);
+  return pre+sep+txt}
+var DN_COLS=[['','Alle'],['Rød','Rødt'],['Hvit','Hvitt'],['Musserende','Bobler'],['Rosé','Rosé']];
 function dnSuggest(d){
   var words=normS(d.menu||'').split(' ').filter(function(x){return x.length>=3});
   if(!words.length)return [];
   var taken={};d.items.forEach(function(it){taken[it.wineId]=1});
-  var out=[],F=dsFind(d.menu);
+  var out=[],F=dsFind(d.menu),MC=dsMods(d.menu),CF=(ui.dn&&ui.dn.col)||'';
   db.wines.forEach(function(w){
     if(w.example||!(+w.qty>0)||taken[w.id])return;
     var st=status(w);if(st.k==='wait')return;
     var hit=[];(w.food||[]).forEach(function(t){var n=normS(t);if(n&&words.some(function(x){return n.indexOf(x)>=0||x.indexOf(n)>=0}))hit.push(t)});
-    var ds=F.length?dsScore(w,F):null;
+    if(CF&&w.type!==CF)return;
+    var ds=F.length?dsScore(w,F,MC):null;
     if(!hit.length&&!ds)return;
     var i=rankInfo(w,''),pv=ptsVal(w);
     out.push({w:w,hit:hit,vm:ds?(ds.names.length?ds.names.join(', ')+' passer til ':'Passer til ')+ds.d.d.toLowerCase()+': '+ds.d.w:'',sc:hit.length*100+(ds?ds.s:0)+(pv||0)+i.W*10});
   });
-  return out.sort(function(a,b){return b.sc-a.sc}).slice(0,8);
+  out.sort(function(a,b){return b.sc-a.sc});
+  if(CF)return out.slice(0,8);
+  var cnt={},res=[];out.forEach(function(x){var t=x.w.type||'Annet';cnt[t]=(cnt[t]||0)+1;if(cnt[t]<=4)res.push(x)});
+  var ty=[];res.forEach(function(x){var t=x.w.type||'Annet';if(ty.indexOf(t)<0)ty.push(t)});
+  if(ty.length>1)res.sort(function(a,b){var ta=ty.indexOf(a.w.type||'Annet'),tb=ty.indexOf(b.w.type||'Annet');return ta-tb||b.sc-a.sc});
+  return res.slice(0,10);
 }
 function vDinnerSheet(id){
   var d=dnById(id);if(!d)return '';
@@ -1223,13 +1262,13 @@ function vDinnerSheet(id){
        '<div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;margin-top:4px"><div style="flex:0 0 64px"><span class="meta">Antall</span><input type="number" min="1" inputmode="numeric" data-dnn="'+i+'" value="'+k+'" aria-label="Antall flasker"></div><div style="flex:1 1 140px"><span class="meta">Til (forrett, ost …)</span><input data-dnnote="'+i+'" value="'+esc(it.note||'')+'" aria-label="Til hvilken rett"></div><button class="btn ghost small" data-act="dnRm" data-i="'+i+'">Fjern</button></div>'+warn)+'</div>';
   }).join('');
   var sug='';
-  if(!done&&P.sug){var S=dnSuggest(d);sug='<div class="panel"><h2 style="font-size:15px">Forslag til menyen</h2>'+(S.length?S.map(function(x){return '<div class="logrow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="name">'+esc(x.w.name)+' '+esc(x.w.vintage||'NV')+'</span><button class="btn small" data-act="dnAdd" data-id="'+esc(x.w.id)+'">Legg til</button></div><div class="meta">'+esc(x.hit.join(', '))+(x.hit.length&&x.vm?' · ':'')+esc(x.vm)+' · '+x.w.qty+' fl. · '+esc(status(x.w).t)+'</div></div>'}).join(''):'<div class="meta">Fant ingen viner med matpasning som stemmer med menyen. Matpasning hentes fra DN, Vinmonopolet og andre kilder du har limt inn. Søk i stedet.</div>')+(function(){var F=dsFind(d.menu);return F.length?'<div class="meta" style="margin-top:8px">Vinmonopolets råd: '+F.map(function(f){return '<a href="'+esc(dsUrl(f.d))+'" target="_blank" rel="noopener">'+esc(f.d.d)+'</a>'}).join(' · ')+'</div>':''})()+'</div>'}
+  if(!done&&P.sug){var S=dnSuggest(d),MC2=dsMods(d.menu),lastT=null;sug='<div class="panel"><h2 style="font-size:15px">Forslag til menyen</h2><div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">'+DN_COLS.map(function(c){return '<button type="button" class="btn small'+(((ui.dn&&ui.dn.col)||'')===c[0]?'':' ghost')+'" data-act="dnCol" data-c="'+c[0]+'">'+c[1]+'</button>'}).join('')+'</div>'+(MC2?'<div class="meta" style="margin-bottom:6px">Viser '+(MC2.c.length===1?'bare rødvin':'lyse viner og bobler')+' ('+esc(MC2.why)+').</div>':'')+(S.length?S.map(function(x){var hd='';if(!(ui.dn&&ui.dn.col)&&x.w.type!==lastT){lastT=x.w.type;hd='<div class="meta" style="margin-top:8px;font-weight:600">'+esc(x.w.type||'Annet')+'</div>'}return hd+'<div class="logrow"><div style="display:flex;justify-content:space-between;gap:8px"><span class="name">'+esc(x.w.name)+' '+esc(x.w.vintage||'NV')+'</span><button class="btn small" data-act="dnAdd" data-id="'+esc(x.w.id)+'">Legg til</button></div><div class="meta">'+esc(x.hit.join(', '))+(x.hit.length&&x.vm?' · ':'')+esc(x.vm)+' · '+x.w.qty+' fl. · '+esc(status(x.w).t)+'</div></div>'}).join(''):'<div class="meta">Fant ingen viner med matpasning som stemmer med menyen. Matpasning hentes fra DN, Vinmonopolet og andre kilder du har limt inn. Søk i stedet.</div>')+(function(){var F=dsFind(d.menu);return F.length?'<div class="meta" style="margin-top:8px">Vinmonopolets råd: '+F.map(function(f){return '<a href="'+esc(dsUrl(f.d))+'" target="_blank" rel="noopener">'+esc(f.d.d)+'</a>'}).join(' · ')+'</div>':''})()+'</div>'}
   var find='';
   if(!done){find='<div class="panel"><h2 style="font-size:15px">Legg til vin</h2><div style="display:flex;gap:8px"><input id="dn_q" type="search" placeholder="Søk i kjelleren" value="'+esc(P.q||'')+'" aria-label="Søk i kjelleren"><button class="btn small" data-act="dnFind">Søk</button></div>'+
     (P.res||[]).map(function(wid){var w=byId(wid);return w?'<div class="logrow" style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(w.name+' '+(w.vintage||'NV'))+' <span class="meta">'+w.qty+' fl.</span></span><button class="btn small" data-act="dnAdd" data-id="'+esc(w.id)+'">Legg til</button></div>':''}).join('')+'</div>'}
   return '<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Middag"><h2 style="font-size:20px">'+(done?'Gjennomført middag':'Middag')+'</h2>'+
    '<div class="grid2">'+field('dn_title','Tittel',d.title||'','text',{full:1,attr:(done?'readonly ':'')+'placeholder="f.eks. Middag med venner"'})+field('dn_date','Dato',d.date||'','date',{attr:done?'readonly':''})+
-   '<div class="full"><label for="dn_menu">Meny</label><textarea id="dn_menu" placeholder="f.eks. Kamskjell, lammekarré med rotgrønnsaker, ost"'+(done?' readonly':'')+'>'+esc(d.menu||'')+'</textarea></div></div>'+
+   '<div class="full"><label for="dn_menu">Meny</label><textarea id="dn_menu" placeholder="f.eks. Kamskjell, lammekarré med rotgrønnsaker, ost"'+(done?' readonly':'')+'>'+esc(d.menu||'')+'</textarea>'+(done?'':'<div id="dn_sg" style="margin-top:4px"></div>')+'</div></div>'+
    (done?'':'<div class="actions" style="margin-top:6px"><button class="btn ghost small" data-act="dnSug">Foreslå viner til menyen</button></div>')+sug+
    '<h2 style="font-size:16px;margin-top:14px">Viner ('+d.items.length+')</h2>'+(items||'<div class="meta">Ingen viner valgt ennå.</div>')+find+
    '<div class="actions">'+(done?'':'<button class="btn" data-act="dnDone">Gjennomført: registrer som drukket</button>')+'<button class="btn ghost" data-act="dnCopy">Kopier som tekst</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button><button class="btn danger" data-act="dnDel">Slett</button></div></div></div>';
@@ -1415,6 +1454,8 @@ document.addEventListener('click',function(e){
   }
   else if(a==='dnNew'){var nd={id:uid(),title:'',date:today(),menu:'',items:[],status:'planlagt',updated:Date.now()};(db.dinners=db.dinners||[]).push(nd);save();ui.dn={};ui.sheet={mode:'dinner',id:nd.id};renderSheet()}
   else if(a==='dnOpen'){ui.dn={};ui.sheet={mode:'dinner',id:t.dataset.id};renderSheet()}
+  else if(a==='dnPick'){var dp=dnById(ui.sheet&&ui.sheet.id);if(dp){var tx=document.getElementById('dn_menu'),nv=dsApplyPick(tx?tx.value:dp.menu,t.dataset.v);dp.menu=nv;dp.updated=Date.now();save();if(tx){tx.value=nv}var sg=document.getElementById('dn_sg');if(sg)sg.innerHTML='';if(ui.dn&&ui.dn.sug)dnRender();else if(tx){tx.focus();try{tx.setSelectionRange(nv.length,nv.length)}catch(x){}}}}
+  else if(a==='dnCol'){ui.dn=ui.dn||{};ui.dn.col=t.dataset.c||'';ui.dn.sug=true;dnRender()}
   else if(a==='dnSug'){ui.dn=ui.dn||{};ui.dn.sug=true;dnRender()}
   else if(a==='dnFind'){var dq=ltoks(val('dn_q')),dr=db.wines.filter(function(x){return !x.example&&x.qty>0}).map(function(x){var wt=ltoks(x.name+' '+(x.producer||'')+' '+(x.vintage||''));var hit=dq.filter(function(z){return wt.some(function(b){return tokEq(z,b)})}).length;return {id:x.id,s:dq.length?hit/dq.length:0}}).filter(function(r){return r.s>0}).sort(function(a1,b1){return b1.s-a1.s}).slice(0,8).map(function(r){return r.id});ui.dn=ui.dn||{};ui.dn.q=val('dn_q');ui.dn.res=dr;dnRender();if(!dr.length)toast('Ingen treff')}
   else if(a==='dnAdd'){var d1=dnById(ui.sheet.id);if(d1){var ex1=d1.items.filter(function(it){return it.wineId===t.dataset.id})[0];if(ex1)ex1.n=(parseInt(ex1.n,10)||1)+1;else d1.items.push({wineId:t.dataset.id,n:1,note:''});d1.updated=Date.now();save();ui.dn=ui.dn||{};ui.dn.res=[];dnRender();toast('Vin lagt til')}}
@@ -1651,6 +1692,7 @@ document.addEventListener('change',function(e){
   else if(id==='impFile'&&e.target.files[0]){var r=new FileReader();r.onload=function(){doImport(String(r.result))};r.readAsText(e.target.files[0])}
 });
 document.addEventListener('input',function(e){
+  if(e.target.id==='dn_menu'){var sg=document.getElementById('dn_sg');if(sg)sg.innerHTML=dsChips(e.target.value);return}
   if(e.target.dataset&&e.target.dataset.sp==='qty'){spTot();return}
   if(e.target.id==='def_site'){try{localStorage.setItem('vinkjeller.site',e.target.value.trim())}catch(x){}return}
   if(e.target.id==='lg_q'){ui.lg.q=e.target.value;var lp=e.target.selectionStart;render();var le2=document.getElementById('lg_q');le2.focus();try{le2.setSelectionRange(lp,lp)}catch(x){}return}
