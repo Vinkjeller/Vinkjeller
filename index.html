@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22p</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22q</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -442,7 +442,7 @@ function prodGet(name,force){
   return dbReq('/db/lookup?prod='+encodeURIComponent(name)).then(function(r){var p=r&&r.found?r.product:null;ui.prodC[k]=p;return p},function(){return null});
 }
 /* ---------- regioninfo (fra Grapeminds, delt i databasen) ---------- */
-function regPanel(w){var n=regTop(w);return (n&&dbOn())?'<div id="regBox" data-r="'+esc(n)+'" data-c="'+esc(w.country||'')+'"></div>':''}
+function regPanel(w){var n=regTop(w);return (n&&dbOn())?'<div id="regBox" data-r="'+esc(n)+'" data-c="'+esc(w.country||'')+'" data-vl="'+esc(vlBox(w))+'"></div>':vlBox(w)}
 function regGet(n,c,force){
   ui.regC=ui.regC||{};var k=prodK(n)+'|'+prodK(c);
   if(!force&&ui.regC[k]!==undefined)return Promise.resolve(ui.regC[k]);
@@ -453,12 +453,13 @@ function regFill(){
   var box=document.getElementById('regBox');if(!box)return;var n=box.dataset.r,c=box.dataset.c;
   regGet(n,c).then(function(P){var b=document.getElementById('regBox');if(!b||b.dataset.r!==n)return;b.innerHTML=regBoxHtml(n,c,P)});
 }
+function regVl(){var b=document.getElementById('regBox');return b&&b.dataset.vl?b.dataset.vl:''}
 function regBoxHtml(n,c,P){
   var line=function(k,v){return v?'<div class="meta" style="margin-top:6px"><b>'+esc(k)+':</b> '+esc(v)+'</div>':''};
-  if(!P)return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om regionen: '+esc(n)+' <span class="meta" style="font-weight:400">(ikke hentet ennå)</span></summary><div style="margin-top:6px"><div class="meta">Henter en kort beskrivelse av regionen fra Grapeminds (bruker ett–to av de 250 kallene i måneden, og deles med alle som bruker databasen).</div><div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regFetch" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Hent regioninfo</button></div><div class="meta" id="regMsg" role="status"></div></div></details>';
-  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om regionen: '+esc(n)+'</summary><div style="margin-top:6px">'+
+  if(!P)return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Regionen: '+esc(n)+' <span class="meta" style="font-weight:400">(ikke hentet ennå)</span></summary><div style="margin-top:6px"><div class="meta">Henter en kort beskrivelse av regionen fra Grapeminds (bruker ett–to av de 250 kallene i måneden, og deles med alle som bruker databasen).</div><div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regFetch" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Hent regioninfo</button></div><div class="meta" id="regMsg" role="status"></div>'+regVl()+'</div></details>';
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Regionen: '+esc(n)+'</summary><div style="margin-top:6px">'+
     (P.rsummary?'<div class="note" style="margin-top:8px">'+esc(P.rsummary)+'</div>':'')+line('Klima og jord',P.rclimate)+line('Typiske stiler',P.rstyles)+line('Viktige druer',P.rgrapes)+
-    '<div class="meta" style="margin-top:8px">Kilde: Grapeminds</div></div></details>';
+    '<div class="meta" style="margin-top:8px">Kilde: Grapeminds</div>'+regVl()+'</div></details>';
 }
 function regFetch(n,c){
   var msg=function(t){var m=document.getElementById('regMsg');if(m)m.textContent=t};
@@ -500,7 +501,7 @@ function grBox(w){
   if(!w.grape)return '';var seen={},f=[];
   grapesOf(w).forEach(function(t){var h=grFind(t);if(!h||seen[h.e.id])return;seen[h.e.id]=1;f.push({h:h,t:t})});
   if(!f.length)return '';
-  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om druene: '+esc(f.map(function(x){return grName(x.h.e)}).join(', '))+'</summary><div style="margin-top:6px">'+
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Druene: '+esc(f.map(function(x){return grName(x.h.e)}).join(', '))+'</summary><div style="margin-top:6px">'+
    f.map(function(x){return '<div class="panel" style="margin-top:8px"><b>'+esc(grName(x.h.e))+'</b>'+grBody(x.h.e,x.t)+'</div>'}).join('')+
    '<div class="meta" style="margin-top:8px;font-size:12px">Kort sammendrag av Vinmonopolets drueleksikon, kan inneholde små unøyaktigheter.</div></div></details>'}
 function grMine(){var m={};db.wines.forEach(function(w){var s={};grapesOf(w).forEach(function(t){var h=grFind(t);if(h&&!s[h.e.id]){s[h.e.id]=1;m[h.e.id]=(m[h.e.id]||0)+(+w.qty||0)}})});return m}
@@ -589,7 +590,7 @@ function prodBoxHtml(n,P){
   var where=[P.city,P.region,P.country].filter(Boolean).join(', ');
   var facts=[P.founded&&'Grunnlagt '+P.founded,P.hectares&&P.hectares+' ha',P.production&&P.production+' flasker/år',P.organic==='Ja'&&'Økologisk',P.biodynamic==='Ja'&&'Biodynamisk',P.certs].filter(Boolean).join(' · ');
   var tease=has?(P.website?' <span class="meta" style="font-weight:400">('+esc(String(P.website).replace(/^https?:\/\/(www\.)?/i,'').replace(/\/.*$/,''))+')</span>':''):' <span class="meta" style="font-weight:400">(ingen info ennå)</span>';
-  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Om produsenten: '+esc(P.name||n)+tease+'</summary><div style="margin-top:6px">'+
+  return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Produsenten: '+esc(P.name||n)+tease+'</summary><div style="margin-top:6px">'+
     (links?'<div class="meta" style="margin-top:6px">'+links+'</div>':'')+(where?'<div class="meta" style="margin-top:6px"><b>Sted:</b> <a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([P.name||n,P.city,P.region,P.country].filter(Boolean).join(', '))+'" target="_blank" rel="noopener noreferrer" title="Åpne i Google Maps">'+esc(where)+' \u2197</a></div>':'')+(facts?'<div class="meta" style="margin-top:6px">'+esc(facts)+'</div>':'')+line('Eier / vinmaker',P.owner)+
     (P.desc?'<div class="note" style="margin-top:8px">'+esc(P.desc)+'</div>':'')+line('Notat',P.notes)+
     (P.gmdesc&&P.gmdesc!==P.desc?'<div class="meta" style="margin-top:10px"><b>Fra Grapeminds (tillegg):</b></div><div class="note" style="margin-top:4px">'+esc(P.gmdesc)+'</div>':'')+
@@ -1351,7 +1352,7 @@ function vHjelp(){
     'Drikker du en flaske: fyll inn dato og poeng under <b>Registrer drukket</b>. Vinen havner i <b>Drukket</b>, og antallet går ned.'
   ]))+
   sec('Ekstra informasjon om vinene',li([
-    'Seksjonene <b>Fra Vinmonopolet</b>, <b>Fra DN</b>, <b>Fra Vivino</b> og <b>Fra Grapeminds</b> viser tekst og vurderinger fra hver kilde. Vinmonopolet og DN har høyest prioritet. <b>Om produsenten</b> viser hjemmeside, fakta og beskrivelse av produsenten, delt mellom alle viner fra samme produsent. Appen henter dette automatisk i bakgrunnen (fra Grapeminds), og du kan rette og legge til selv med «Rediger produsent».',
+    'Seksjonene <b>Fra Vinmonopolet</b>, <b>Fra DN</b>, <b>Fra Vivino</b> og <b>Fra Grapeminds</b> viser tekst og vurderinger fra hver kilde. Vinmonopolet og DN har høyest prioritet. <b>Produsenten</b> viser hjemmeside, fakta og beskrivelse av produsenten, delt mellom alle viner fra samme produsent. Appen henter dette automatisk i bakgrunnen (fra Grapeminds), og du kan rette og legge til selv med «Rediger produsent».',
     '<b>Oppdater fra Vinmonopolet</b> fyller inn tomme felt fra produktsiden hvis vinen har varenummer.',
     '<b>Grapeminds</b> kan foreslå druer, region, beskrivelse, smaksnotater og drikkevindu. Du velger selv hva som skal legges til. Teksten er laget av KI og bør brukes med litt skepsis.',
     'Appen overskriver aldri det du har skrevet selv. Den fyller bare inn felt som er tomme.'
@@ -1424,7 +1425,7 @@ function renderSheet(){
      '<div><div class="meta">Poeng</div><div class="mono">'+(w.score!==''?esc(w.score)+' / 100':'–')+'</div></div>'+
      '<div><div class="meta">Lenker</div><div>'+(function(){var L=wineLinks(w).map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.k)+'</a>'});if(w.vmp)L.push('<a href="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" target="_blank" rel="noopener">Bilde</a>');return L.length?L.join(' · '):'–'})()+(w.vmp?'<div class="meta">Varenr. '+esc(w.vmp)+'</div>':'')+'</div></div></div>'+
      (w.food&&w.food.length?'<div class="meta" style="margin-top:12px">Passer til</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">'+w.food.map(function(x){return '<span class="chip mute">'+esc(x)+'</span>'}).join('')+'</div>':'')+
-     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+prodPanel(w)+regPanel(w)+grBox(w)+vlBox(w)+dbPanelHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
+     vinfoHtml(w)+srcHtml(w)+gmHtml(w)+prodPanel(w)+regPanel(w)+grBox(w)+dbPanelHtml(w)+(function(){var f=[w.abv&&'Alkohol '+w.abv,w.volume&&'Volum '+w.volume,w.sugar&&'Sukker '+w.sugar,w.acid&&'Syre '+w.acid,w.importer&&'Importør '+w.importer].filter(Boolean);return f.length?'<div class="meta" style="margin-top:10px">'+esc(f.join(' · '))+'</div>':''})()+
      ratingsPanel(w)+dinnersFor(w)+drunkFor(w)+
      (w.notes?'<div class="meta" style="margin-top:12px">Notater</div><div class="note">'+esc(w.notes)+'</div>':'')+
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
