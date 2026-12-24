@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.22q</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.24a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -456,11 +456,37 @@ function regFill(){
 function regVl(){var b=document.getElementById('regBox');return b&&b.dataset.vl?b.dataset.vl:''}
 function regBoxHtml(n,c,P){
   var line=function(k,v){return v?'<div class="meta" style="margin-top:6px"><b>'+esc(k)+':</b> '+esc(v)+'</div>':''};
-  if(!P)return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Regionen: '+esc(n)+' <span class="meta" style="font-weight:400">(ikke hentet ennå)</span></summary><div style="margin-top:6px"><div class="meta">Henter en kort beskrivelse av regionen fra Grapeminds (bruker ett–to av de 250 kallene i måneden, og deles med alle som bruker databasen).</div><div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regFetch" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Hent regioninfo</button></div><div class="meta" id="regMsg" role="status"></div>'+regVl()+'</div></details>';
+  if(!P)return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Regionen: '+esc(n)+' <span class="meta" style="font-weight:400">(ikke hentet ennå)</span></summary><div style="margin-top:6px"><div class="meta">Henter en kort beskrivelse av regionen fra Grapeminds (bruker ett–to av de 250 kallene i måneden, og deles med alle som bruker databasen).</div><div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regFetch" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Hent regioninfo</button></div><div class="meta" id="regMsg" role="status"></div>'+(dbAdm()?'<div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regEdit" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Rediger region (admin)</button></div>':'')+regVl()+'</div></details>';
   return '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Regionen: '+esc(n)+'</summary><div style="margin-top:6px">'+
     (P.rsummary?'<div class="note" style="margin-top:8px">'+esc(P.rsummary)+'</div>':'')+line('Klima og jord',P.rclimate)+line('Typiske stiler',P.rstyles)+line('Viktige druer',P.rgrapes)+
-    '<div class="meta" style="margin-top:8px">Kilde: Grapeminds</div>'+regVl()+'</div></details>';
+    '<div class="meta" style="margin-top:8px">Kilde: '+(P.rManual?'rettet av admin':'Grapeminds')+'</div>'+(dbAdm()?'<div class="actions" style="margin-top:8px"><button class="btn ghost small" type="button" data-act="regEdit" data-r="'+esc(n)+'" data-c="'+esc(c)+'">Rediger region (admin)</button></div>':'')+regVl()+'</div></details>';
 }
+/* ===== Admin: rediger regioninfo ===== */
+var REG_F=[['rsummary','Beskrivelse',1],['rclimate','Klima og jord'],['rstyles','Typiske stiler'],['rgrapes','Viktige druer']];
+function regEdit(n,c){
+  if(!dbAdm())return;
+  regGet(n,c,true).then(function(P){
+    P=P||{};var f={};REG_F.forEach(function(x){f[x[0]]=P[x[0]]||''});
+    ui.regS={name:n,country:c||'',f:f,wid:ui.sheet&&ui.sheet.id||''};ui.sheet={mode:'reg'};renderSheet();
+  });
+}
+function vRegSheet(){
+  var S=ui.regS;if(!S)return '';
+  return '<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Rediger region"><h2 style="font-size:20px">Region: '+esc(S.name)+'</h2>'+
+   '<div class="meta" style="margin-bottom:8px">Gjelder alle viner fra denne regionen, hos alle som bruker databasen. Teksten du lagrer går foran Grapeminds og overskrives ikke ved ny henting. Et tomt felt endrer ikke lagret tekst.</div>'+
+   '<form id="rf"><div class="grid2">'+REG_F.map(function(x){return '<div class="full"><label for="r_'+x[0]+'">'+x[1]+'</label><textarea id="r_'+x[0]+'" style="min-height:'+(x[2]?110:60)+'px">'+esc(S.f[x[0]])+'</textarea></div>'}).join('')+'</div>'+
+   '<div class="actions"><button class="btn" type="submit">Lagre</button><button class="btn ghost" type="button" data-act="regBack">Avbryt</button></div></form></div></div>';
+}
+function regSave(){
+  var S=ui.regS;if(!S)return;var d={rManual:1},any=false;
+  REG_F.forEach(function(x){var e=document.getElementById('r_'+x[0]),v=e?e.value.trim():'';if(v&&v!==S.f[x[0]]){d[x[0]]=v;any=true}});
+  if(!any){toast('Ingen endringer å lagre');regBack();return}
+  d.name=S.name;
+  dbAdminReq('/db/admin-put',{items:[{kind:'region',name:S.name,country:S.country,source:'manual',data:d}]}).then(function(r){
+    toast(r&&r.saved?'Region lagret i felles database':'Ingen endring lagret');ui.regC={};regBack();
+  },function(){toast('Kunne ikke lagre. Sjekk admin-passordet og forbindelsen.')});
+}
+function regBack(){var wid=ui.regS&&ui.regS.wid;ui.regS=null;ui.sheet=wid&&byId(wid)?{mode:'view',id:wid}:null;renderSheet();if(ui.sheet)regFill()}
 function regFetch(n,c){
   var msg=function(t){var m=document.getElementById('regMsg');if(m)m.textContent=t};
   msg('Henter fra Grapeminds …');
@@ -1412,6 +1438,7 @@ function renderSheet(){
   if(s.mode==='bulk'){host.innerHTML=vBulkSheet();return}
   if(s.mode==='adm'){host.innerHTML=vAdmSheet();return}
   if(s.mode==='prod'){host.innerHTML=vProdSheet();return}
+  if(s.mode==='reg'){host.innerHTML=vRegSheet();return}
   var w=s.id?byId(s.id):null;
   if(s.mode==='view'&&w){
     var st=status(w);
@@ -1532,6 +1559,8 @@ document.addEventListener('click',function(e){
   else if(a==='grCol'){var cc=t.dataset.c;ui.gr.mine=cc==='m';ui.gr.c=cc==='m'?'':cc;ui.gr.n=80;render()}
   else if(a==='grMore'){ui.gr.n=(ui.gr.n||80)+120;render()}
   else if(a==='grSync'){var nch=grApply();ui.gr.sk={};ui.gr.msg=nch?nch+' viner oppdatert.':'Ingen endringer.';render()}
+  else if(a==='regEdit'){regEdit(t.dataset.r,t.dataset.c)}
+  else if(a==='regBack'){regBack()}
   else if(a==='regFetch'){regFetch(t.dataset.r,t.dataset.c)}
   else if(a==='prodBack'){prodBack()}
   else if(a==='admProds'){var A=admRead();if(t.tagName==='A')e.preventDefault();dbAdminReq('/db/prod-all').then(function(r){A.prods=r.rows||[];render()},function(x){A.msg=x&&x.status===403?'Admin-token avvist (403).':'Kunne ikke hente produsentene.';render()})}
@@ -1733,6 +1762,7 @@ document.addEventListener('submit',function(e){
   if(e.target.id==='bf'){e.preventDefault();applyBulk();return}
   if(e.target.id==='lf'){e.preventDefault();saveLog();return}
   if(e.target.id==='pf'){e.preventDefault();prodSave();return}
+  if(e.target.id==='rf'){e.preventDefault();regSave();return}
   if(e.target.id!=='wf')return; e.preventDefault();
   if(ui.sheet&&ui.sheet.mode==='adm'){admSave();return}
   var w=ui.sheet.id?byId(ui.sheet.id):null, isNew=!w,corr0=null;
