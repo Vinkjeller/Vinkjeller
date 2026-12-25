@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.25b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.25c</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -1464,7 +1464,7 @@ function renderSheet(){
     return;
   }
   var n=!w; w=w||{name:'',producer:'',vintage:'',country:'',region:'',grape:'',qty:1,price:'',nowPrice:'',location:'',site:defSite(),from:'',to:'',score:'',notes:'',vmp:''};
-  host.innerHTML='<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Vin"><h2 style="font-size:20px">'+(n?'Ny vin':'Rediger vin')+'</h2>'+(n?'<button class="btn ghost small" type="button" data-act="fromText" style="margin-bottom:12px">Fyll inn fra kopiert tekst</button>':'')+'<form id="wf"><div class="grid2">'+
+  host.innerHTML='<div class="sheetbg" data-close="1"><div class="sheet" role="dialog" aria-label="Vin"><h2 style="font-size:20px">'+(n?'Ny vin':'Rediger vin')+'</h2>'+(n?'<button class="btn ghost small" type="button" data-act="fromText" style="margin-bottom:12px">Fyll inn fra kopiert tekst</button>':'')+(n?nvBox():'')+'<form id="wf"><div class="grid2">'+
    dlAll()+field('f_name','Navn (vin eller brennevin)',w.name,'text',{full:1,attr:'required list="dl_name" autocomplete="off"'})+field('f_producer','Produsent',w.producer,'text',{full:1,attr:'list="dl_producer" autocomplete="off"'})+
    field('f_vintage','Årgang (tom = NV)',w.vintage,'number',{full:1,attr:'inputmode="numeric" min="1800" max="2100"'})+
    field('f_country','Land',w.country,'text',{attr:'list="dl_country" autocomplete="off"'})+field('f_region','Region',w.region,'text',{attr:'list="dl_region" autocomplete="off"'})+field('f_grape','Druer / råstoff',w.grape,'text',{attr:'list="dl_grape" autocomplete="off"'})+typeSel('f_type',w.type,'Ukjent')+field('f_sugar','Sukker (g/l)',w.sugar||'','text',{attr:'placeholder="f.eks. 3,4" inputmode="decimal"'})+field('f_volume','Flaskestørrelse',normVol(w.volume),'text',{attr:'list="dl_volume" autocomplete="off" placeholder="75 cl"'})+
@@ -1489,7 +1489,7 @@ document.addEventListener('click',function(e){
   if(t.dataset.open){ui.sheet={mode:'view',id:t.dataset.open};renderSheet();return}
   if(t.dataset.sel){var k=t.dataset.sel;if(ui.sel[k])delete ui.sel[k];else ui.sel[k]=true;var y=window.scrollY;render();window.scrollTo(0,y);return}
   var a=t.dataset.act, w=ui.sheet&&ui.sheet.id?byId(ui.sheet.id):null;
-  if(a==='add'){ui.sheet={mode:'edit',id:null};renderSheet()}
+  if(a==='add'){ui.nvMeta=null;ui.nvS=null;ui.sheet={mode:'edit',id:null};renderSheet()}
   else if(a==='edit'&&w){ui.sheet={mode:'edit',id:w.id};renderSheet()}
   else if(a==='chVint'&&w){var tg=changeVintage(w);if(tg){save();ui.sheet={mode:'view',id:tg.id};render();toast('Flasker flyttet til '+(tg.vintage||'NV'))}}
   else if(a==='moveBtl'&&w){if(moveBottles(w)){save();renderSheet();render();toast('Flaskene er flyttet')}}
@@ -1601,7 +1601,9 @@ document.addEventListener('click',function(e){
   else if(a==='fromText'){ui.sheet=null;ui.tab='import';render();var pt=document.getElementById('pr_text');if(pt)pt.focus()}
   else if(a==='logNew'){ui.newEan='';ui.sheet={mode:'log',id:null};renderSheet()}
   else if(a==='vnGo'){vnGo()}
-  else if(a==='vnPick'){vnStart(String(t.dataset.nr||''),vnQ().p,vnQ().n)}
+  else if(a==='vnPick'){var pn=String(t.dataset.nr||''),ph=((ui.vn&&ui.vn.hits)||[]).filter(function(x){return x.code===pn})[0];vnStart(pn,vnQ().p,vnQ().n,ph?hitMeta(ph):null)}
+  else if(a==='nvSearch'){nvSearch()}
+  else if(a==='nvPick'){var qn=String(t.dataset.nr||''),qh=((ui.nvS&&ui.nvS.hits)||[]).filter(function(x){return x.code===qn})[0];nvPick(qn,qh||null)}
   else if(a==='vnReset'){ui.vn={nr:'',step:0};render()}
   else if(a==='vnAdd'){var vw=vnAdd();if(vw){var stub=!ui.vn.cands.length;save();ui.vn={nr:'',step:0};ui.tab='kjeller';ui.sort='nyest';ui.sheet={mode:'view',id:vw.id};render();toast(stub?'Vin opprettet. Lim inn teksten fra Vinmonopolet-siden for å fylle ut resten':'Lagt til')}}
   else if(a==='gmOpen'&&w){gmOpen(w)}
@@ -1776,6 +1778,7 @@ document.addEventListener('submit',function(e){
   w.from=val('f_from');w.to=val('f_to');w.score=val('f_score');w.vmp=val('f_vmp');w.ean=val('f_ean');w.type=val('f_type');w.food=normFood(val('f_food')?val('f_food').split(/\s*,\s*/).filter(Boolean):[]);w.notes=val('f_notes');var lk=val('f_link');if(lk&&!/^https?:\/\//i.test(lk))lk='https://'+lk;w.link=lk; delete w.example;
   var f=document.getElementById('f_photo').files[0], id=w.id;
   if(corr0){var ci=dbCorrections(corr0,w);if(ci.length){var cq=dbCorrQ();cq.push(ci);dbSetCorrQ(cq);dbFlushCorr()}}
+  if(isNew&&ui.nvMeta&&String(ui.nvMeta.vmp||'')===String(w.vmp||'')){applyVmpMeta(w,ui.nvMeta);if(!w.site&&defSite())w.site=defSite()}ui.nvMeta=null;
   save(); ui.sheet=null; render(); toast(isNew?'Vin lagt til':'Endringer lagret');
   if(f) resize(f).then(function(u){pushPhoto(id,u);return putPhoto(id,u)}).then(function(){toast('Bilde lagret')},function(){toast('Kunne ikke lese bildet')});
 });
@@ -1987,31 +1990,72 @@ function vnClone(b,vint,q){
   return n;
 }
 function vnQ(){var s=ui.vn||{};return {p:(document.getElementById('vn_prod')?val('vn_prod'):s.qp)||'',n:(document.getElementById('vn_nm')?val('vn_nm'):s.qn)||''}}
-function vnStart(nr,qp,qn){ui.vn={nr:nr,qp:qp||'',qn:qn||'',step:1,cands:db.wines.filter(function(x){return !x.example&&String(x.vmp||'').trim()===nr}).sort(function(a,b){return String(b.vintage||'').localeCompare(String(a.vintage||''))}).map(function(x){return x.id})};render();var vo=ui.vn;if(!vo.cands.length){vo.look='loading';vmpLookup(vo.nr).then(function(r){if(ui.vn!==vo)return;vo.look=r.state;if(r.name)vo.vmpName=r.name;if(r.meta)vo.meta=r.meta;if(r.vintage)vo.vmpVint=r.vintage;if(!(document.getElementById('vn_name')&&document.getElementById('vn_name').value))render()})}}
-function vnGo(){
-  var nr=String(val('vn_nr')||'').replace(/\D/g,''),q=vnQ(),p=q.p.trim(),n=q.n.trim();
-  if(nr){vnStart(nr,p,n);return}
-  if((p+n).length<2){toast('Skriv varenummer, produsent eller vinnavn');return}
-  var st=ui.vn={nr:'',qp:p,qn:n,step:0,ss:'loading',hits:[]};render();
-  fetch(gmProxy()+'/vmp/search?producer='+encodeURIComponent(p)+'&name='+encodeURIComponent(n),{headers:{'X-App-Token':gmLs('vinkjeller.gm.token'),'Accept':'application/json'}}).then(function(r){
+function vnStart(nr,qp,qn,hm){ui.vn={nr:nr,qp:qp||'',qn:qn||'',hitMeta:hm||null,step:1,cands:db.wines.filter(function(x){return !x.example&&String(x.vmp||'').trim()===nr}).sort(function(a,b){return String(b.vintage||'').localeCompare(String(a.vintage||''))}).map(function(x){return x.id})};render();var vo=ui.vn;if(!vo.cands.length){vo.look='loading';vmpLookup(vo.nr).then(function(r){if(ui.vn!==vo)return;if(r.state!=='found'&&vo.hitMeta&&r.state!=='denied'){r={state:'found',name:vo.hitMeta.name,vintage:vo.hitMeta.vintage,meta:null}}vo.look=r.state;if(r.name)vo.vmpName=r.name;if(r.meta)vo.meta=r.meta;else if(vo.hitMeta&&r.state==='found')vo.meta=vo.hitMeta;if(r.vintage)vo.vmpVint=r.vintage;if(!(document.getElementById('vn_name')&&document.getElementById('vn_name').value))render()})}}
+function vmpSearch(p,n){
+  return fetch(gmProxy()+'/vmp/search?producer='+encodeURIComponent(p)+'&name='+encodeURIComponent(n),{headers:{'X-App-Token':gmLs('vinkjeller.gm.token'),'Accept':'application/json'}}).then(function(r){
     if(r.status===401||r.status===403)return {ss:'denied'};
     if(r.status===404)return {ss:'old'};
     if(!r.ok)return {ss:'error'};
     return r.json().then(function(j){var tk=function(s){return normS(s).split(' ').filter(function(x){return x.length>=2})},
       all=(j&&j.hits)||[],need=tk(p+' '+n),
       ok=all.filter(function(x){var hay=normS((x.producer||'')+' '+(x.name||''));return need.every(function(t){return hay.indexOf(t)>=0})});
-      return {ss:all.length?'ok':'none',hits:ok.length?ok:all,loose:!!all.length&&!ok.length,tried:j&&j.tried}},function(){return {ss:'error'}});
-  },function(){return {ss:'error'}}).then(function(res){if(ui.vn!==st)return;st.ss=res.ss;st.hits=res.hits||[];st.loose=!!res.loose;st.tried=res.tried||[];render()});
+      return {ss:all.length?'ok':'none',hits:ok.length?ok:all,loose:!!all.length&&!ok.length,tried:(j&&j.tried)||[]}},function(){return {ss:'error'}});
+  },function(){return {ss:'error'}});
 }
-function vnHits(st){
-  if(!st.ss)return '';
+function hitMeta(x){var sv=splitVintage(x.name||'');var m={src:'Vinmonopolet',vmp:x.code,name:sv.name,vintage:sv.vintage};['producer','country','region','volume','price'].forEach(function(k){if(x[k])m[k]=x[k]});return m}
+function vnGo(){
+  var nr=String(val('vn_nr')||'').replace(/\D/g,''),q=vnQ(),p=q.p.trim(),n=q.n.trim();
+  if(nr){vnStart(nr,p,n);return}
+  if((p+n).length<2){toast('Skriv varenummer, produsent eller vinnavn');return}
+  var st=ui.vn={nr:'',qp:p,qn:n,step:0,ss:'loading',hits:[]};render();
+  vmpSearch(p,n).then(function(res){if(ui.vn!==st)return;st.ss=res.ss;st.hits=res.hits||[];st.loose=!!res.loose;st.tried=res.tried||[];render()});
+}
+function vnHits(st,act){
+  act=act||'vnPick';
+  if(!st||!st.ss)return '';
   if(st.ss==='loading')return '<div class="meta" style="margin-top:8px" role="status">Søker hos Vinmonopolet …</div>';
   var msg={none:'Fant ingen treff. Prøv færre ord, for eksempel bare produsenten.',denied:'Avvist. Sjekk adresse og token under Sikkerhetskopi.',old:'Søk krever ny versjon av worker.js i Cloudflare.',error:'Kunne ikke søke akkurat nå.'}[st.ss];
   if(msg)return '<div class="meta" style="margin-top:8px" role="status">'+esc(msg)+(st.tried&&st.tried.length?' ('+esc(st.tried.join(', '))+')':'')+'</div>';
   return '<div class="meta" style="margin:8px 0 4px">'+st.hits.length+' treff'+(st.loose?' (ikke alle søkeordene stemmer)':'')+'. Velg vinen:</div>'+st.hits.slice(0,30).map(function(x){
     var own=db.wines.some(function(w){return !w.example&&String(w.vmp||'').trim()===x.code});
-    return '<div class="logrow" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0"><div class="name">'+esc(x.name||x.code)+'</div><div class="meta">'+esc([x.producer,[x.region,x.country].filter(Boolean).join(', '),x.volume,x.price?x.price+' kr':'','nr '+x.code].filter(Boolean).join(' · '))+(own?' · <b>har fra før</b>':'')+'</div></div><button class="btn small" type="button" data-act="vnPick" data-nr="'+esc(x.code)+'">Velg</button></div>';
+    return '<div class="logrow" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0"><div class="name">'+esc(x.name||x.code)+'</div><div class="meta">'+esc([x.producer,[x.region,x.country].filter(Boolean).join(', '),x.volume,x.price?x.price+' kr':'','nr '+x.code].filter(Boolean).join(' · '))+(own?' · <b>har fra før</b>':'')+'</div></div><button class="btn small" type="button" data-act="'+act+'" data-nr="'+esc(x.code)+'">Velg</button></div>';
   }).join('');
+}
+/* ---- søk og utfylling fra Vinmonopolet i «Ny vin»-skjemaet ---- */
+function nvBox(){
+  if(!gmKey())return '';
+  return '<div class="panel" style="margin:0 0 12px"><div class="name">Hent fra Vinmonopolet</div><div class="meta" style="margin:2px 0 8px">Søk på varenummer, produsent eller vinnavn. Skjemaet under fylles ut automatisk.</div><div class="grid2">'+
+   '<div class="full"><label for="nv_nr">Varenummer</label><input id="nv_nr" inputmode="numeric" placeholder="f.eks. 10153701" autocomplete="off"></div>'+
+   '<div><label for="nv_prod">Produsent</label><input id="nv_prod" placeholder="f.eks. Krug" autocomplete="off"></div>'+
+   '<div><label for="nv_nm">Vinnavn</label><input id="nv_nm" placeholder="f.eks. Grande Cuvée" autocomplete="off"></div>'+
+   '<div class="full"><button class="btn" type="button" data-act="nvSearch">Søk</button> <span class="meta" id="nvMsg" role="status"></span></div></div><div id="nvHits"></div></div>';
+}
+function nvSet(id,v){var e=document.getElementById(id);if(e&&v!==undefined&&v!==null&&String(v)!=='')e.value=v}
+function nvFill(m){
+  nvSet('f_name',m.name);nvSet('f_producer',m.producer);nvSet('f_vintage',m.vintage);nvSet('f_country',m.country);nvSet('f_region',m.region);nvSet('f_grape',m.grape);
+  nvSet('f_sugar',m.sugar);nvSet('f_volume',m.volume?normVol(m.volume):'');nvSet('f_vmp',m.vmp);nvSet('f_nowPrice',m.price);nvSet('f_from',m.from);nvSet('f_to',m.to);
+  if(m.food&&m.food.length)nvSet('f_food',normFood(m.food).join(', '));
+  var ty=m.type||inferType({name:m.name,producer:m.producer,grape:m.grape});var te=document.getElementById('f_type');if(te&&ty)te.value=ty;
+  ui.nvMeta=m;
+}
+function nvPick(nr,hit){
+  var msg=function(t){var e=document.getElementById('nvMsg');if(e)e.textContent=t};
+  msg('Henter fra Vinmonopolet …');
+  vmpLookup(nr).then(function(r){
+    var m=r.state==='found'&&r.meta?r.meta:(hit?hitMeta(hit):null);
+    if(!m&&r.state==='found'&&r.name){var sv=splitVintage(r.name);m={vmp:nr,name:sv.name,vintage:r.vintage||sv.vintage}}
+    if(!m){msg(r.state==='denied'?'Avvist. Sjekk token under Sikkerhetskopi.':'Fant ikke varenummeret hos Vinmonopolet.');return}
+    if(!m.vmp)m.vmp=nr;nvFill(m);
+    var h=document.getElementById('nvHits');if(h)h.innerHTML='';
+    msg(r.meta?'Fylt ut fra Vinmonopolet. Kontroller og lagre.':'Fylt ut med grunnopplysninger. Resten kan hentes senere med «Oppdater fra Vinmonopolet».');
+  });
+}
+function nvSearch(){
+  var nr=val('nv_nr').replace(/\D/g,''),p=val('nv_prod'),n=val('nv_nm'),box=document.getElementById('nvHits');
+  if(nr){nvPick(nr,null);return}
+  if((p+n).length<2){toast('Skriv varenummer, produsent eller vinnavn');return}
+  var st=ui.nvS={ss:'loading',hits:[]};if(box)box.innerHTML=vnHits(st,'nvPick');
+  vmpSearch(p,n).then(function(res){if(ui.nvS!==st)return;st.ss=res.ss;st.hits=res.hits||[];st.loose=!!res.loose;st.tried=res.tried||[];var b=document.getElementById('nvHits');if(b)b.innerHTML=vnHits(st,'nvPick')});
 }
 function vVnr(){
   var st=ui.vn||{nr:'',step:0},h='<div class="grid2" style="margin-top:8px"><div class="full"><label for="vn_nr">Varenummer fra Vinmonopolet</label><input id="vn_nr" inputmode="numeric" placeholder="f.eks. 10153701" value="'+esc(st.nr||'')+'" autocomplete="off"></div>'+
@@ -2025,7 +2069,7 @@ function vVnr(){
   if(c.length){
     return h+'<div class="panel"><div class="name">Du har denne fra før</div><div class="meta" style="margin:2px 0 8px">'+esc(c[0].name)+'. Det er ofte samme varenummer på flere årganger, så velg hvilken årgang du legger til.</div><div class="grid2"><div class="full"><label for="vn_v">Årgang</label><select id="vn_v">'+c.map(function(w){return '<option value="'+esc(w.id)+'">'+esc(w.vintage||'NV')+' ('+(+w.qty||0)+' fl. i kjelleren)</option>'}).join('')+'<option value="__new">En annen årgang …</option></select></div><div id="vn_ywrap" class="full" style="display:none"><label for="vn_y">Ny årgang</label><input id="vn_y" inputmode="numeric" placeholder="f.eks. 2021 eller NV" autocomplete="off"></div>'+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
   }
-  return h+'<div class="panel"><div class="name">Nytt varenummer</div><div class="meta" style="margin:2px 0 8px">Du har ikke en vin med varenummer '+esc(st.nr)+' fra før. Oppgi navn og årgang. Etterpå kan du lime inn teksten fra produktsiden under «Kopiert tekst», så fylles resten inn automatisk.</div><div class="grid2"><div class="full"><label for="vn_name">Navn</label><input id="vn_name" autocomplete="off" value="'+esc(st.vmpName||'')+'"><div class="meta" role="status" style="margin-top:4px">'+({loading:'Slår opp navn hos Vinmonopolet …',found:(st.meta?'Hentet fra Vinmonopolet: navn, land, druer, smak og mer. Rediger om nødvendig.':'Navnet er hentet fra Vinmonopolet. Rediger om nødvendig.'),none:'Fant ikke varenummeret hos Vinmonopolet.',denied:'Oppslaget ble avvist. Sjekk token under Sikkerhetskopi.',error:'Kunne ikke slå opp navnet. Skriv det inn selv.'}[st.look]||'')+'</div></div><div><label for="vn_y">Årgang</label><input id="vn_y" inputmode="numeric" placeholder="2021 eller NV" autocomplete="off" value="'+esc(st.vmpVint||'')+'"></div>'+typeSel('vn_t','','Ukjent')+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
+  return h+'<div class="panel"><div class="name">Nytt varenummer</div><div class="meta" style="margin:2px 0 8px">Du har ikke en vin med varenummer '+esc(st.nr)+' fra før. Appen henter navn, årgang og detaljer fra Vinmonopolet. Kontroller og trykk Legg til. Hvis oppslaget feiler, skriver du navn og årgang selv.</div><div class="grid2"><div class="full"><label for="vn_name">Navn</label><input id="vn_name" autocomplete="off" value="'+esc(st.vmpName||'')+'"><div class="meta" role="status" style="margin-top:4px">'+({loading:'Slår opp navn hos Vinmonopolet …',found:(st.meta?'Hentet fra Vinmonopolet: navn, land, druer, smak og mer. Rediger om nødvendig.':'Navnet er hentet fra Vinmonopolet. Rediger om nødvendig.'),none:'Fant ikke varenummeret hos Vinmonopolet.',denied:'Oppslaget ble avvist. Sjekk token under Sikkerhetskopi.',error:'Kunne ikke slå opp navnet. Skriv det inn selv.'}[st.look]||'')+'</div></div><div><label for="vn_y">Årgang</label><input id="vn_y" inputmode="numeric" placeholder="2021 eller NV" autocomplete="off" value="'+esc(st.vmpVint||'')+'"></div>'+typeSel('vn_t','','Ukjent')+q+'</div><div class="actions"><button class="btn" data-act="vnAdd">Legg til</button><button class="btn ghost" data-act="vnReset">Avbryt</button></div></div>';
 }
 function vnAdd(){
   var st=ui.vn,q=Math.max(1,parseInt(val('vn_q'),10)||1),yr=String(val('vn_y')||'').trim(),vint=/^nv$/i.test(yr)?'':yr;
@@ -3464,7 +3508,7 @@ function scanFind(file){
     ui.sheet={mode:'scan',code:code,id:w?w.id:null};renderSheet();
   },function(){toast('Fant ingen strekkode. Ta et nærmere, skarpt bilde.')});
 }
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.sheet){ui.sheet=null;renderSheet()}else if(e.key==='Enter'&&e.target&&/^vn_(nr|prod|nm)$/.test(e.target.id)){e.preventDefault();vnGo()}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.sheet){ui.sheet=null;renderSheet()}else if(e.key==='Enter'&&e.target&&/^vn_(nr|prod|nm)$/.test(e.target.id)){e.preventDefault();vnGo()}else if(e.key==='Enter'&&e.target&&/^nv_(nr|prod|nm)$/.test(e.target.id)){e.preventDefault();nvSearch()}});
 
 var APPV=(function(){var e=document.querySelector('.ver');return e?e.textContent.trim():''})(),verLast=0;
 function showUpdBanner(){render(true)}
