@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.25a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.25b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -2001,16 +2001,16 @@ function vnGo(){
       all=(j&&j.hits)||[],need=tk(p+' '+n),
       ok=all.filter(function(x){var hay=normS((x.producer||'')+' '+(x.name||''));return need.every(function(t){return hay.indexOf(t)>=0})});
       return {ss:all.length?'ok':'none',hits:ok.length?ok:all,loose:!!all.length&&!ok.length,tried:j&&j.tried}},function(){return {ss:'error'}});
-  },function(){return {ss:'error'}}).then(function(res){if(ui.vn!==st)return;st.ss=res.ss;st.hits=res.hits||[];st.loose=!!res.loose;render()});
+  },function(){return {ss:'error'}}).then(function(res){if(ui.vn!==st)return;st.ss=res.ss;st.hits=res.hits||[];st.loose=!!res.loose;st.tried=res.tried||[];render()});
 }
 function vnHits(st){
   if(!st.ss)return '';
   if(st.ss==='loading')return '<div class="meta" style="margin-top:8px" role="status">Søker hos Vinmonopolet …</div>';
   var msg={none:'Fant ingen treff. Prøv færre ord, for eksempel bare produsenten.',denied:'Avvist. Sjekk adresse og token under Sikkerhetskopi.',old:'Søk krever ny versjon av worker.js i Cloudflare.',error:'Kunne ikke søke akkurat nå.'}[st.ss];
-  if(msg)return '<div class="meta" style="margin-top:8px" role="status">'+esc(msg)+'</div>';
+  if(msg)return '<div class="meta" style="margin-top:8px" role="status">'+esc(msg)+(st.tried&&st.tried.length?' ('+esc(st.tried.join(', '))+')':'')+'</div>';
   return '<div class="meta" style="margin:8px 0 4px">'+st.hits.length+' treff'+(st.loose?' (ikke alle søkeordene stemmer)':'')+'. Velg vinen:</div>'+st.hits.slice(0,30).map(function(x){
-    var sv=splitVintage(x.name||''),own=db.wines.some(function(w){return !w.example&&String(w.vmp||'').trim()===x.code});
-    return '<button class="row" type="button" data-act="vnPick" data-nr="'+esc(x.code)+'"><div style="min-width:0"><div class="name">'+esc(x.name||x.code)+'</div><div class="meta">'+esc([x.producer,[x.region,x.country].filter(Boolean).join(', '),x.volume,x.price?x.price+' kr':'','nr '+x.code].filter(Boolean).join(' · '))+(own?' · <b>har fra før</b>':'')+'</div></div></button>';
+    var own=db.wines.some(function(w){return !w.example&&String(w.vmp||'').trim()===x.code});
+    return '<div class="logrow" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0"><div class="name">'+esc(x.name||x.code)+'</div><div class="meta">'+esc([x.producer,[x.region,x.country].filter(Boolean).join(', '),x.volume,x.price?x.price+' kr':'','nr '+x.code].filter(Boolean).join(' · '))+(own?' · <b>har fra før</b>':'')+'</div></div><button class="btn small" type="button" data-act="vnPick" data-nr="'+esc(x.code)+'">Velg</button></div>';
   }).join('');
 }
 function vVnr(){
