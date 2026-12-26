@@ -99,7 +99,7 @@ label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;letter-s
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.26a</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
+  <div class="top"><h1>Vinkjelleren <small class="ver" style="font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0">v2026.12.26b</small></h1><div class="sub" id="summary"></div><div class="sub" id="syncst" style="flex-basis:100%" role="status"></div></div>
   <nav role="tablist" id="tabs"></nav>
   <div id="banner"></div>
   <main id="view"></main>
@@ -1460,7 +1460,7 @@ function renderSheet(){
      movePanel(w)+vintPanel(w)+(w.qty>0?'<div class="panel"><h2 style="font-size:15px">Registrer drukket</h2><div class="grid2"><div><label for="d_date">Dato</label><input id="d_date" type="date" value="'+today()+'"></div>'+
        '<div><label for="d_score">Poeng (0–100)</label><input id="d_score" type="number" min="0" max="100" inputmode="numeric"></div>'+
        ''+((w.spots&&w.spots.length>=2)?'<div class="full"><label for="d_spot">Hvilken flaske, fra hvilket sted</label><select id="d_spot">'+w.spots.map(function(x,i){return x.qty>0?'<option value="'+i+'">'+esc(spotTxt(x))+' ('+x.qty+' fl.)</option>':''}).join('')+'</select></div>':'')+'<div class="full"><label for="d_place">Sted eller anledning (valgfri)</label><input id="d_place"></div><div class="full"><label for="d_note">Smaksnotat</label><textarea id="d_note"></textarea></div></div><div class="actions"><button class="btn" data-act="drink">Åpne én flaske</button></div></div>':'<div class="meta" style="margin-top:12px">Ingen flasker igjen.</div>')+
-     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button>'+(w.vmp&&gmKey()?'<button class="btn ghost" data-act="vmpFill">Oppdater fra Vinmonopolet</button>':'')+(dbOn()?'<button class="btn ghost" data-act="dbFill">Oppdater fra felles database</button>':'')+'<button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+     (w.checked?'<div class="meta" style="margin-top:10px">\u2713 Bekreftet '+esc(fdate(w.checked))+'</div>':'<div class="meta" style="margin-top:10px">Ikke bekreftet at du har denne</div>')+'<div class="actions"><button class="btn'+(w.checked?' ghost':'')+'" data-act="confirm">'+(w.checked?'Bekreft på nytt i dag':'Bekreft at jeg har denne')+'</button>'+(w.checked?'<button class="btn ghost" data-act="unconfirm">Fjern bekreftelse</button>':'')+'<button class="btn ghost" data-act="edit">Rediger</button><button class="btn ghost" data-act="toWish">\u2661 Legg i ønskelisten</button><button class="btn ghost" data-act="gmOpen">Grapeminds</button>'+(w.vmp&&gmKey()?'<button class="btn ghost" data-act="vmpFill">Oppdater fra Vinmonopolet</button>':'')+(dbOn()?'<button class="btn ghost" data-act="dbFill">Oppdater fra felles database</button>':'')+'<button class="btn ghost" data-act="plus">+1 flaske</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
     prodFill();regFill();
     getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
     return;
@@ -1495,6 +1495,8 @@ document.addEventListener('click',function(e){
   else if(a==='edit'&&w){ui.sheet={mode:'edit',id:w.id};renderSheet()}
   else if(a==='addWish'){ui.nvMeta=null;ui.nvS=null;ui.sheet={mode:'edit',id:null,wish:1};renderSheet()}
   else if(a==='wishMove'&&w&&w.wish){wishMove(w)}
+  else if(a==='toWish'&&w&&!w.wish){wishAdd(w)}
+  else if(a==='logToWish'){var le=logById(t.dataset.lid);if(le)wishAdd(wishFromLog(le))}
   else if(a==='wishDel'&&w&&w.wish){if(t.dataset.sure){wishRemove(w);delPhoto(w.id);save();ui.sheet=null;render();toast('Fjernet fra ønskelisten')}else{t.dataset.sure='1';t.textContent='Trykk igjen for å fjerne'}}
   else if(a==='chVint'&&w){var tg=changeVintage(w);if(tg){save();ui.sheet={mode:'view',id:tg.id};render();toast('Flasker flyttet til '+(tg.vintage||'NV'))}}
   else if(a==='moveBtl'&&w){if(moveBottles(w)){save();renderSheet();render();toast('Flaskene er flyttet')}}
@@ -2124,6 +2126,22 @@ function vWishView(w){
 }
 function wishPhoto(w){
   getPhotoAny(w.id).then(function(u){var el=document.getElementById('phWrap'); if(!el||!ui.sheet||ui.sheet.id!==w.id)return; if(u)el.innerHTML='<img class="photo" alt="Etikett" src="'+u+'">'; else if(w.vmp)el.innerHTML='<img class="photo" alt="Bilde fra Vinmonopolet" src="https://bilder.vinmonopolet.no/cache/515x515-0/'+encodeURIComponent(w.vmp)+'-1.jpg" onerror="this.remove()">'});
+}
+function wishDup(c){
+  return (db.wish||[]).filter(function(x){return String(x.vintage||'')===String(c.vintage||'')&&((c.vmp&&String(x.vmp||'')===String(c.vmp))||(!c.vmp&&!x.vmp&&normS(x.name)===normS(c.name)&&normS(x.producer||'')===normS(c.producer||'')))})[0];
+}
+function wishAdd(c){
+  var d=wishDup(c);if(d){ui.sheet={mode:'view',id:d.id};ui.tab='onske';render();toast('Denne vinen ligger allerede på ønskelisten');return d}
+  var n=JSON.parse(JSON.stringify(c));
+  ['id','qty','price','site','location','spots','checked','lastAdded','updated','example','wish','noVintage'].forEach(function(k){delete n[k]});
+  n.id=uid();n.added=Date.now();n.wish=1;n.qty=0;n.price='';
+  (db.wish=db.wish||[]).push(n);
+  save();ui.tab='onske';ui.sheet={mode:'view',id:n.id};render();toast('Lagt på ønskelisten');return n;
+}
+function wishFromLog(e){
+  var w=e.wineId&&byId(e.wineId);if(w&&!w.wish)return w;
+  var i=logInfo(e);
+  return {name:e.name,vintage:e.vintage||'',producer:i.producer,type:i.type,region:i.region,country:i.country,grape:i.grape,vmp:i.vmp,link:i.link,nowPrice:'',food:[],notes:''};
 }
 function wishRemove(w){db.wish=(db.wish||[]).filter(function(x){return x.id!==w.id});(db.wishDel=db.wishDel||[]).push(w.id)}
 function wishMove(w){
@@ -3523,7 +3541,7 @@ function vLogView(id){
    '<div class="grid2"><div><div class="meta">Poeng</div><div class="mono">'+(has?esc(e.score)+' / 100':'–')+'</div></div><div><div class="meta">Betalt per flaske</div><div class="mono">'+nok(num(i.price))+'</div></div>'+
    '<div><div class="meta">Sted eller anledning</div><div>'+esc(e.place||'–')+'</div></div><div><div class="meta">Lenker</div><div>'+(L||'–')+'</div></div></div>'+
    (e.note?'<div class="meta" style="margin-top:12px">Notat</div><div class="note">'+esc(e.note)+'</div>':'')+
-   '<div class="actions"><button class="btn ghost" data-act="logEdit" data-lid="'+esc(e.id)+'">Rediger</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
+   '<div class="actions"><button class="btn ghost" data-act="logEdit" data-lid="'+esc(e.id)+'">Rediger</button><button class="btn ghost" data-act="logToWish" data-lid="'+esc(e.id)+'">\u2661 Legg i ønskelisten</button><button class="btn ghost" data-close="1" data-x="1">Lukk</button></div></div></div>';
 }
 function drunkFor(w){
   var L=db.log.filter(function(e){return e.wineId===w.id}).sort(function(a,b){var x=a.date||'',y=b.date||'';if(!x!==!y)return x?-1:1;return y.localeCompare(x)});
